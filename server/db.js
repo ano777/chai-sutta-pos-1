@@ -174,8 +174,8 @@ function moveToThreeRoles(db) {
 
 /** Saved billing settings carry the old default name. A name the shop typed itself is left alone. */
 function renameBusiness(db) {
-  db.prepare(`UPDATE settings SET value = json_set(value, '$.business.name', '99 express')
-              WHERE key = 'billing' AND json_extract(value, '$.business.name') = 'Chai Sutta Chronicles'`).run()
+  db.prepare(`UPDATE settings SET value = json_set(value, '$.business.name', '99 Xpress')
+              WHERE key = 'billing' AND json_extract(value, '$.business.name') IN ('Chai Sutta Chronicles', '99 express')`).run()
 }
 
 /** Runs fn inside one transaction. fn must be synchronous. */

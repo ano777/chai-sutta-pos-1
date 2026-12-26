@@ -11,7 +11,7 @@ export const DEFAULT_BILLING = {
   taxPercent: 5,
   splitGst: true, // print the tax as CGST and SGST halves
   charges: [],
-  business: { name: '99 express', address: '', phone: '', gstin: '', fssai: '', footer: 'Thank you! Visit again.' },
+  business: { name: '99 Xpress', address: '', phone: '', gstin: '', fssai: '', footer: 'Thank you! Visit again.' },
 }
 
 export function getBilling(db) {

@@ -1,6 +1,6 @@
 # Architecture
 
-Takeaway POS for 99 express: who does what, how an order moves, and how the system is put together.
+Takeaway POS for 99 Xpress: who does what, how an order moves, and how the system is put together.
 
 ## Order flow
 

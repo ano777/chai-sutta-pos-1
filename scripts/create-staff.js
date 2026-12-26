@@ -49,7 +49,7 @@ let step = 0
 if (twoStep) {
   secret = newTotpSecret()
   console.log('\nAdd an account in an authenticator app (Google Authenticator, Microsoft Authenticator)')
-  console.log(`Choose "Enter a setup key", name it 99 express POS, and type this key: ${secret}\n`)
+  console.log(`Choose "Enter a setup key", name it 99 Xpress POS, and type this key: ${secret}\n`)
   step = matchTotp(secret, (await ask('Enter the 6-digit code the app shows: ')).trim(), 0)
   if (step === null) {
     console.error('That code is wrong. Nothing was saved.')

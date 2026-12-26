@@ -328,7 +328,7 @@ describe('upgrading an older database', () => {
   })
 
   test('the old brand name in saved billing settings is replaced, a name the shop chose is not', () => {
-    for (const [before, after] of [['Chai Sutta Chronicles', '99 express'], ['My Shop', 'My Shop']]) {
+    for (const [before, after] of [['Chai Sutta Chronicles', '99 Xpress'], ['99 express', '99 Xpress'], ['My Shop', 'My Shop']]) {
       upgrade(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         INSERT INTO settings VALUES ('billing', '${JSON.stringify({ taxPercent: 12, business: { name: before, phone: '1' } })}');`, db => {
         assert.deepEqual(getBilling(db).business.name, after)

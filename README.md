@@ -1,4 +1,4 @@
-# 99 express POS
+# 99 Xpress POS
 Takeaway POS with tokens and kitchen order tickets (KOT). React screens, Node server, SQLite database.
 
 Staff take the order at the counter and record the payment. The order then goes to the kitchen with

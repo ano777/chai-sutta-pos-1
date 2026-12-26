@@ -2,7 +2,7 @@
   "name": "99express-pos",
   "version": "0.1.0",
   "private": true,
-  "description": "Takeaway POS with kitchen order tickets for 99 express",
+  "description": "Takeaway POS with kitchen order tickets for 99 Xpress",
   "type": "module",
   "engines": {
     "node": ">=22.13"
