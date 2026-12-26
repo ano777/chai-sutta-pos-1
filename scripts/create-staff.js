@@ -1,9 +1,8 @@
-// Creates a staff login, or resets its password. Use it for the owner (superuser);
-// the owner then adds managers and kitchen staff on the Users screen.
-// Usage: npm run staff -- <username> <owner|manager|cashier|kitchen> [--2fa]
+// Creates a staff login, or resets its password. Use it for the admin (superuser);
+// the admin then adds staff and kitchen logins on the Users screen.
+// Usage: npm run staff -- <username> <admin|staff|kitchen> [--2fa]
 import { createInterface } from 'node:readline'
 import { Writable } from 'node:stream'
-import QRCode from 'qrcode'
 import { loadConfig } from '../server/config.js'
 import { audit, openDb } from '../server/db.js'
 import { hashPassword, matchTotp, newTotpSecret } from '../server/security.js'
@@ -13,7 +12,7 @@ import { ROLES } from '../server/roles.js'
 const [username, role] = process.argv.slice(2).filter(a => !a.startsWith('--'))
 const twoStep = process.argv.includes('--2fa')
 if (!username || !ROLES.includes(role) || !USERNAME.test(username)) {
-  console.error('Usage: npm run staff -- <username> <owner|manager|cashier|kitchen> [--2fa]')
+  console.error('Usage: npm run staff -- <username> <admin|staff|kitchen> [--2fa]')
   process.exit(1)
 }
 
@@ -49,10 +48,8 @@ let secret = null
 let step = 0
 if (twoStep) {
   secret = newTotpSecret()
-  const uri = `otpauth://totp/${encodeURIComponent(`Chai Sutta POS:${username}`)}?secret=${secret}&issuer=${encodeURIComponent('Chai Sutta POS')}`
-  console.log('\nScan this with an authenticator app (Google Authenticator, Microsoft Authenticator):\n')
-  console.log(await QRCode.toString(uri, { type: 'terminal', small: true }))
-  console.log(`Or type this key into the app: ${secret}\n`)
+  console.log('\nAdd an account in an authenticator app (Google Authenticator, Microsoft Authenticator)')
+  console.log(`Choose "Enter a setup key", name it 99 Xpress POS, and type this key: ${secret}\n`)
   step = matchTotp(secret, (await ask('Enter the 6-digit code the app shows: ')).trim(), 0)
   if (step === null) {
     console.error('That code is wrong. Nothing was saved.')

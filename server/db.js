@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS orders (
   total_paise INTEGER NOT NULL,
   note TEXT NOT NULL DEFAULT '',
   pay_choice TEXT,
-  source TEXT NOT NULL DEFAULT 'qr',
+  source TEXT NOT NULL DEFAULT 'counter',
   placed_by TEXT,
   paid_method TEXT,
   paid_at INTEGER,
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS staff (
   id INTEGER PRIMARY KEY,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
   pass_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('owner','manager','cashier','kitchen')),
+  role TEXT NOT NULL CHECK (role IN ('admin','staff','kitchen')),
   totp_secret TEXT,
   totp_last_step INTEGER NOT NULL DEFAULT 0,
   must_change INTEGER NOT NULL DEFAULT 0
@@ -87,20 +87,20 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS push_subs (
-  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-  endpoint TEXT NOT NULL,
-  p256dh TEXT NOT NULL,
-  auth TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  PRIMARY KEY (order_id, endpoint)
-);
 CREATE TABLE IF NOT EXISTS bills (
   order_id TEXT PRIMARY KEY REFERENCES orders(id),
   number INTEGER NOT NULL UNIQUE,
   data TEXT NOT NULL,
   created_at INTEGER NOT NULL,
   printed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS kots (
+  order_id TEXT PRIMARY KEY REFERENCES orders(id),
+  day TEXT NOT NULL,
+  number INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  printed INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (day, number)
 );
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY,
@@ -125,7 +125,7 @@ export function openDb(path) {
   const orderColumns = db.prepare('PRAGMA table_info(orders)').all().map(c => c.name)
   if (!orderColumns.includes('charges_paise')) db.exec('ALTER TABLE orders ADD COLUMN charges_paise INTEGER NOT NULL DEFAULT 0')
   if (!orderColumns.includes('pricing')) db.exec('ALTER TABLE orders ADD COLUMN pricing TEXT')
-  // 'qr' = the customer ordered on their phone; 'counter' = a cashier entered it for them.
+  // 'counter' = staff entered it. 'qr' = an old order, from when customers ordered on their phones.
   if (!orderColumns.includes('source')) db.exec("ALTER TABLE orders ADD COLUMN source TEXT NOT NULL DEFAULT 'qr'")
   if (!orderColumns.includes('placed_by')) db.exec('ALTER TABLE orders ADD COLUMN placed_by TEXT')
   // When the kitchen finished the order. Older orders get their last change time, the nearest we know.
@@ -138,27 +138,44 @@ export function openDb(path) {
     db.exec('ALTER TABLE orders ADD COLUMN delivered_at INTEGER')
     db.exec("UPDATE orders SET delivered_at = updated_at WHERE status = 'collected'")
   }
-  allowNewRoles(db)
+  moveToThreeRoles(db)
+  renameBusiness(db)
   if (db.prepare('SELECT COUNT(*) AS n FROM dishes').get().n === 0) seedMenu(db)
   return db
 }
 
 /**
- * Databases made before a role existed refuse it. SQLite cannot change a CHECK rule,
- * so the staff table is rebuilt. Everyone has to log in again.
+ * There used to be an owner, managers and cashiers. The owner is now the admin and cashiers are
+ * staff. The manager role is gone and so are its logins; what they did stays in the records.
+ * SQLite cannot change a CHECK rule, so the staff table is rebuilt. Everyone logs in again.
  */
-function allowNewRoles(db) {
+function moveToThreeRoles(db) {
   const { sql } = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'staff'`).get()
-  if (sql.includes("'cashier'")) return
+  if (sql.includes("'admin'")) return
   const table = SCHEMA.match(/CREATE TABLE IF NOT EXISTS staff \([\s\S]*?\n\);/)[0]
   db.exec('PRAGMA foreign_keys = OFF')
-  tx(db, () => {
-    db.exec(table.replace('IF NOT EXISTS staff', 'staff_new'))
-    const columns = 'id, username, pass_hash, role, totp_secret, totp_last_step, must_change'
-    db.exec(`INSERT INTO staff_new (${columns}) SELECT ${columns} FROM staff`)
-    db.exec('DROP TABLE staff; ALTER TABLE staff_new RENAME TO staff; DELETE FROM sessions;')
-  })
-  db.exec('PRAGMA foreign_keys = ON')
+  try {
+    tx(db, () => {
+      for (const { username } of db.prepare(`SELECT username FROM staff WHERE role = 'manager'`).all()) {
+        audit(db, 'upgrade', 'staff.remove', { username, role: 'manager' })
+      }
+      db.exec(table.replace('IF NOT EXISTS staff', 'staff_new'))
+      db.exec(`INSERT INTO staff_new (id, username, pass_hash, role, totp_secret, totp_last_step, must_change)
+               SELECT id, username, pass_hash, CASE role WHEN 'owner' THEN 'admin' WHEN 'cashier' THEN 'staff' ELSE role END,
+                      totp_secret, totp_last_step, must_change
+               FROM staff WHERE role <> 'manager'`)
+      db.exec(`DROP TABLE staff; ALTER TABLE staff_new RENAME TO staff; DELETE FROM sessions;
+               DELETE FROM recovery_codes WHERE staff_id NOT IN (SELECT id FROM staff);`)
+    })
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON')
+  }
+}
+
+/** Saved billing settings carry the old default name. A name the shop typed itself is left alone. */
+function renameBusiness(db) {
+  db.prepare(`UPDATE settings SET value = json_set(value, '$.business.name', '99 Xpress')
+              WHERE key = 'billing' AND json_extract(value, '$.business.name') IN ('Chai Sutta Chronicles', '99 express')`).run()
 }
 
 /** Runs fn inside one transaction. fn must be synchronous. */

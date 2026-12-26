@@ -43,7 +43,7 @@ export function newRecoveryCode() {
 }
 export const hashRecoveryCode = code => sha256(String(code).toUpperCase().replace(/[^A-Z0-9]/g, ''))
 
-// ---- Time-based one-time codes (RFC 6238), for the manager's second login step ----
+// ---- Time-based one-time codes (RFC 6238), for the optional second login step ----
 
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 

@@ -1,14 +1,12 @@
-// Opening hours (ordering switches itself off outside them) and the morning stock reset.
+// Opening hours (the day's report is saved after closing) and the morning stock reset.
 import { audit, tx } from './db.js'
 import { fail } from './errors.js'
-import { addDays, cafeTime, weekday } from './time.js'
+import { cafeTime } from './time.js'
 
-const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
 
-// The hours shown on the cafe's website.
 const DEFAULTS = {
-  hours: WEEKDAYS.map(() => ({ closed: false, open: '11:00', close: '22:30' })),
+  hours: Array.from({ length: 7 }, () => ({ closed: false, open: '11:00', close: '22:30' })), // Monday first
   stockReset: { enabled: true, time: '06:00' },
 }
 
@@ -23,55 +21,7 @@ export function writeSetting(db, key, value) {
 }
 
 export const toMinutes = clock => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3))
-const nice = clock => {
-  const [h, m] = clock.split(':').map(Number)
-  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
-}
-
 export const getSchedule = db => readSetting(db, 'schedule') || DEFAULTS
-
-/** The manual switch lasts until midnight, then the hours take over again. */
-const overrideFor = (db, day) => {
-  const saved = readSetting(db, 'override')
-  return saved?.day === day ? saved.mode : 'auto'
-}
-
-/** A closing time at or before the opening time runs past midnight. Equal times mean all day. */
-function withinHours(hours, day, minutes) {
-  const today = hours[weekday(day)]
-  if (!today.closed) {
-    const open = toMinutes(today.open)
-    const close = toMinutes(today.close)
-    if (open === close || (open < close ? minutes >= open && minutes < close : minutes >= open)) return true
-  }
-  const before = hours[weekday(addDays(day, -1))]
-  return !before.closed && toMinutes(before.open) > toMinutes(before.close) && minutes < toMinutes(before.close)
-}
-
-function nextOpening(hours, day, minutes) {
-  for (let ahead = 0; ahead <= 7; ahead++) {
-    const date = addDays(day, ahead)
-    const h = hours[weekday(date)]
-    if (h.closed || (ahead === 0 && minutes >= toMinutes(h.open))) continue
-    const when = ahead === 0 ? 'today' : ahead === 1 ? 'tomorrow' : `on ${WEEKDAYS[weekday(date)]}`
-    return `We open ${when} at ${nice(h.open)}.`
-  }
-  return ''
-}
-
-export function orderingStatus(db, now = Date.now()) {
-  const { day, minutes } = cafeTime(now)
-  const { hours } = getSchedule(db)
-  const override = overrideFor(db, day)
-  if (override === 'paused') return { open: false, message: 'Online ordering is paused. Please order at the counter.' }
-  if (override === 'open' || withinHours(hours, day, minutes)) return { open: true, message: '' }
-  return { open: false, message: `Ordering is closed. ${nextOpening(hours, day, minutes)}`.trim() }
-}
-
-export function scheduleView(db, now = Date.now()) {
-  const { day } = cafeTime(now)
-  return { ...getSchedule(db), override: overrideFor(db, day), status: orderingStatus(db, now) }
-}
 
 export function saveSchedule(db, staff, body) {
   const { hours, stockReset } = body || {}
@@ -87,14 +37,6 @@ export function saveSchedule(db, staff, body) {
   tx(db, () => {
     writeSetting(db, 'schedule', clean)
     audit(db, staff.username, 'schedule.save', clean)
-  })
-}
-
-export function setOverride(db, staff, mode, now = Date.now()) {
-  if (!['auto', 'paused', 'open'].includes(mode)) fail(400, 'Unknown choice')
-  tx(db, () => {
-    writeSetting(db, 'override', { mode, day: cafeTime(now).day })
-    audit(db, staff.username, 'ordering.override', { mode })
   })
 }
 

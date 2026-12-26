@@ -1,102 +1,8 @@
-// Billing screens: the receipt the cashier prints, the list of today's bills, and the
-// tax and charges settings for the owner and managers.
+// Billing screens: the list of today's bills, and the tax and charges settings for the admin.
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { priceOrder } from '../../shared/pricing.js'
 import { api, rupees } from './lib.js'
-import { Sheet } from './ui.jsx'
-
-const METHOD = { upi: 'UPI', cash: 'Cash', card: 'Card' }
-const percent = value => `${+value.toFixed(2)}%`
-
-/** The receipt. The same markup is shown on screen and sent to the printer (80 mm paper). */
-export function Receipt({ bill, copy }) {
-  const b = bill.business
-  return (
-    <div className="receipt">
-      <p className="r-center r-big">{b.name}</p>
-      {b.address && <p className="r-center">{b.address}</p>}
-      {b.phone && <p className="r-center">Phone: {b.phone}</p>}
-      {b.gstin && <p className="r-center">GSTIN: {b.gstin}</p>}
-      {b.fssai && <p className="r-center">FSSAI: {b.fssai}</p>}
-      <hr />
-      <p className="r-center r-title">{b.gstin ? 'TAX INVOICE' : 'BILL'}{copy > 0 ? ' (DUPLICATE)' : ''}</p>
-      <p className="r-token">TOKEN {bill.token}</p>
-      <div className="r-row"><span>Bill no</span><span>{bill.billNo}</span></div>
-      <div className="r-row"><span>Date</span><span>{bill.date.split('-').reverse().join('-')} {bill.time}</span></div>
-      <div className="r-row"><span>Order</span><span>{bill.orderRef}</span></div>
-      <hr />
-      <table>
-        <thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead>
-        <tbody>
-          {bill.items.map((i, n) => (
-            <tr key={n}>
-              <td>{i.name}{i.addons.length > 0 && <small>{i.addons.join(', ')}</small>}</td>
-              <td>{i.qty}</td>
-              <td>{rupees(i.unitPaise)}</td>
-              <td>{rupees(i.amountPaise)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <hr />
-      <div className="r-row"><span>Subtotal</span><span>{rupees(bill.subtotalPaise)}</span></div>
-      {bill.charges.map(c => <div key={c.name} className="r-row"><span>{c.name}</span><span>{rupees(c.amountPaise)}</span></div>)}
-      {bill.taxLines.map(t => <div key={t.name} className="r-row"><span>{t.name} {percent(t.percent)}</span><span>{rupees(t.paise)}</span></div>)}
-      <hr />
-      <div className="r-row r-total"><span>TOTAL</span><span>{rupees(bill.totalPaise)}</span></div>
-      <div className="r-row"><span>Paid by</span><span>{METHOD[bill.paidMethod]}</span></div>
-      <hr />
-      {b.footer && <p className="r-center">{b.footer}</p>}
-    </div>
-  )
-}
-
-/** Shows a bill and prints it. A bill printed before is marked as a duplicate. */
-export function ReceiptSheet({ orderId, onClose, onError }) {
-  const [data, setData] = useState(null)
-  const [printing, setPrinting] = useState(false)
-
-  useEffect(() => {
-    api(`/staff/orders/${orderId}/bill`).then(setData, err => { onError(err); onClose() })
-  }, [orderId])
-
-  async function print() {
-    setPrinting(true)
-    // Only the receipt is printed: the page hides everything else while this class is on.
-    document.body.classList.add('printing-receipt')
-    try {
-      window.print()
-    } finally {
-      document.body.classList.remove('printing-receipt')
-    }
-    try {
-      const { copy } = await api(`/staff/orders/${orderId}/bill/printed`, { method: 'POST' })
-      setData(d => ({ ...d, printed: copy }))
-    } catch (err) {
-      onError(err)
-    }
-    setPrinting(false)
-  }
-
-  return (
-    <Sheet label="Bill" onClose={onClose}>
-      {!data ? <p className="center">Making the bill…</p> : <>
-        {data.status === 'cancelled' && <p className="alert" role="alert">This order was cancelled after payment.</p>}
-        <p className="hand">payment confirmed</p>
-        <h3>Token {data.bill.token}</h3>
-        <div className="receipt-preview"><Receipt bill={data.bill} copy={data.printed} /></div>
-        {createPortal(<div className="receipt-print"><Receipt bill={data.bill} copy={data.printed} /></div>, document.body)}
-        <div className="sheet-actions">
-          <button className="btn" onClick={onClose}>Close</button>
-          <button className="btn sun" disabled={printing} onClick={print}>
-            {data.printed > 0 ? 'Print another copy' : 'Print bill'}
-          </button>
-        </div>
-      </>}
-    </Sheet>
-  )
-}
+import { METHOD, percent } from './Print.jsx'
 
 /** Today's bills, so a lost one can be printed again. */
 export function Bills({ onError, onPrint }) {
@@ -167,7 +73,7 @@ export function BillingSettings({ onError }) {
           <label>Rate % <input type="number" min="0" max="50" step="0.01" value={form.taxPercent} required onChange={e => set({ taxPercent: e.target.value })} /></label>
         </div>
         <label className="check"><input type="checkbox" checked={form.splitGst} onChange={e => set({ splitGst: e.target.checked })} /> Print as CGST and SGST halves</label>
-        <p className="section-note">Added on top of menu prices. Ask the café's accountant which rate and wording apply.</p>
+        <p className="section-note">Added on top of menu prices. Ask your accountant which rate and wording apply.</p>
       </section>
 
       <section className="paper admin-section">

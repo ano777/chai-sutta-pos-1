@@ -29,8 +29,8 @@ export function createHub(maxPerIp) {
         if (perIp.get(req.ip) <= 0) perIp.delete(req.ip)
       })
     },
-    send(event, match) {
-      for (const c of clients) if (match(c)) c.res.write(`event: ${event}\ndata: 1\n\n`)
+    send(event) {
+      for (const c of clients) c.res.write(`event: ${event}\ndata: 1\n\n`)
     },
     closeStaff(sessionHash) {
       for (const c of clients) if (sessionHash && c.sessionHash === sessionHash) c.res.end()

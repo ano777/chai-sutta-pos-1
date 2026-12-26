@@ -1,4 +1,4 @@
-// A bill is made when the cashier confirms payment, and kept as JSON in the database.
+// A bill is made when payment is confirmed, and kept as JSON in the database.
 // Later changes to prices, tax or the business details never alter a bill already made.
 import { audit } from './db.js'
 import { fail } from './errors.js'
