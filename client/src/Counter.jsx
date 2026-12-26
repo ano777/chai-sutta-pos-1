@@ -1,8 +1,8 @@
-// The cashier's "New order" screen: the customer says what they want at the counter, the
-// cashier taps it in, the screen shows the token and a payment QR, and once the cashier
-// confirms the money it goes to the kitchen like any other order.
+// The "New order" screen: the customer says what they want at the counter, staff tap it in, the
+// screen shows the token and the amount, and once the payment is confirmed the order goes to
+// the kitchen and its KOT and bill can be printed.
 import { useEffect, useRef, useState } from 'react'
-import QRCode from 'qrcode'
+import { addProblem, limitProblem, MAX_PER_ORDER } from '../../shared/limits.js'
 import { priceOrder } from '../../shared/pricing.js'
 import { api, rupees, useLive } from './lib.js'
 import { ShoppingBag, X } from 'lucide-react'
@@ -10,34 +10,6 @@ import Catalogue from './Catalogue.jsx'
 import { Confirm, Quantity, Sheet } from './ui.jsx'
 
 const OPEN = ['awaiting_payment', 'expired']
-
-/** The UPI QR for an unpaid order, with the amount already filled in. */
-export function PayQr({ order, size = 260 }) {
-  const [qr, setQr] = useState('')
-  useEffect(() => {
-    setQr('')
-    if (order.upi) QRCode.toDataURL(`upi://pay?${order.upi}`, { width: size * 2, margin: 1, color: { dark: '#0f1a12' } }).then(setQr)
-  }, [order.upi, size])
-  if (!order.upi) return <p className="pay-chip">UPI is not set up here. Take cash or card.</p>
-  return (
-    <figure className="qr">
-      {qr && <img src={qr} alt={`UPI payment QR code for ${rupees(order.totalPaise)}`} width={size} height={size} />}
-      <figcaption>{rupees(order.totalPaise)} · scan with any UPI app</figcaption>
-    </figure>
-  )
-}
-
-/** A sheet that shows the QR for an order already in the Payments list. */
-export function QrSheet({ order, onClose }) {
-  return (
-    <Sheet label="Payment QR" onClose={onClose}>
-      <p className="hand">Show this to the customer</p>
-      <h3>Token {order.token}</h3>
-      <div className="center"><PayQr order={order} /></div>
-      <div className="sheet-actions"><button className="btn" onClick={onClose}>Close</button></div>
-    </Sheet>
-  )
-}
 
 export default function Counter({ orders, refresh, actions, onCancel, onError, draft }) {
   const [menu, setMenu] = useState(null)
@@ -50,7 +22,7 @@ export default function Counter({ orders, refresh, actions, onCancel, onError, d
   const [confirm, setConfirm] = useState(null)
   const lastCart = useRef({ cart: [], note: '' })
 
-  useLive('/api/events', () => api('/menu').then(setMenu, onError))
+  useLive(() => api('/menu').then(setMenu, onError))
   useEffect(() => { api('/config').then(c => setBilling(c.billing), onError) }, [])
 
   const current = orders.find(o => o.id === currentId)
@@ -76,22 +48,26 @@ export default function Counter({ orders, refresh, actions, onCancel, onError, d
   const price = priceOrder(subtotal, billing) // the same rules the server uses
   const count = lines.reduce((sum, l) => sum + l.qty, 0)
 
+  // Which limits this order has reached, so staff see why + stops working.
+  const limits = [...new Set(cart.map(l => addProblem(cart, l.dishId)).filter(Boolean))]
+
   function add(dishId, addonIds = []) {
     const key = `${dishId}:${[...addonIds].sort().join(',')}`
     setSent('')
-    setCart(c => c.some(l => l.key === key)
-      ? c.map(l => l.key === key ? { ...l, qty: Math.min(l.qty + 1, 20) } : l)
+    setCart(c => addProblem(c, dishId) ? c : c.some(l => l.key === key)
+      ? c.map(l => l.key === key ? { ...l, qty: l.qty + 1 } : l)
       : [...c, { key, dishId, addonIds, qty: 1 }])
   }
-  const change = (key, delta) => setCart(c => c
-    .map(l => l.key === key ? { ...l, qty: Math.min(l.qty + delta, 20) } : l)
-    .filter(l => l.qty > 0))
+  const change = (key, delta) => setCart(c => {
+    const next = c.map(l => l.key === key ? { ...l, qty: l.qty + delta } : l).filter(l => l.qty > 0)
+    return delta > 0 && limitProblem(next) ? c : next
+  })
 
   async function place() {
     setReview(false)
     setSending(true)
     try {
-      const { id } = await api('/staff/counter-orders', {
+      const { id } = await api('/staff/orders', {
         method: 'POST', body: { note, items: cart.map(({ dishId, addonIds, qty }) => ({ dishId, addonIds, qty })) },
       })
       lastCart.current = { cart, note }
@@ -117,30 +93,26 @@ export default function Counter({ orders, refresh, actions, onCancel, onError, d
 
   if (current) {
     return (
-      <div className={`counter-pay paper${current.upi ? '' : ' no-qr'}`}>
-        <p className="hand">Show this to the customer</p>
+      <div className="counter-pay paper">
         <p className="big-token">Token {current.token}</p>
-        <div className="counter-pay-grid">
-          {current.upi && <PayQr order={current} />}
-          <div>
-            <ul className="counter-lines">
-              {current.items.map((i, n) => (
-                <li key={n}><b>{i.qty}×</b><span>{i.name}{i.addons.length > 0 && <small>{i.addons.join(', ')}</small>}</span><em>{rupees(i.unitPaise * i.qty)}</em></li>
-              ))}
-            </ul>
-            <dl className="bill">
-              <div><dt>Subtotal</dt><dd>{rupees(current.subtotalPaise)}</dd></div>
-              {current.charges.map(ch => <div key={ch.name}><dt>{ch.name}</dt><dd>{rupees(ch.amountPaise)}</dd></div>)}
-              {current.taxPaise > 0 && <div><dt>Tax ({+current.taxPercent.toFixed(2)}%)</dt><dd>{rupees(current.taxPaise)}</dd></div>}
-              <div className="grand"><dt>To pay</dt><dd>{rupees(current.totalPaise)}</dd></div>
-            </dl>
-            {current.status === 'expired' && <p className="alert">This order timed out. You can still confirm it if the customer has paid.</p>}
-            <p className="hint dark">For UPI, verify the payment on the café’s app or soundbox first.</p>
-            <div className="ticket-actions">{actions(current, { qr: false })}</div>
-            <div className="split">
-              <button className="btn" onClick={change_}>Change order</button>
-              <button className="btn" onClick={() => { setSent(`Token ${current.token} is waiting in Payments.`); setCurrentId(null) }}>Next customer</button>
-            </div>
+        <div className="counter-pay-body">
+          <ul className="counter-lines">
+            {current.items.map((i, n) => (
+              <li key={n}><b>{i.qty}×</b><span>{i.name}{i.addons.length > 0 && <small>{i.addons.join(', ')}</small>}</span><em>{rupees(i.unitPaise * i.qty)}</em></li>
+            ))}
+          </ul>
+          <dl className="bill">
+            <div><dt>Subtotal</dt><dd>{rupees(current.subtotalPaise)}</dd></div>
+            {current.charges.map(ch => <div key={ch.name}><dt>{ch.name}</dt><dd>{rupees(ch.amountPaise)}</dd></div>)}
+            {current.taxPaise > 0 && <div><dt>Tax ({+current.taxPercent.toFixed(2)}%)</dt><dd>{rupees(current.taxPaise)}</dd></div>}
+            <div className="grand"><dt>To pay</dt><dd>{rupees(current.totalPaise)}</dd></div>
+          </dl>
+          {current.status === 'expired' && <p className="alert">This order timed out. You can still confirm it if the customer has paid.</p>}
+          <p className="hint dark">For UPI, check the payment on the shop’s UPI app or soundbox first.</p>
+          <div className="ticket-actions">{actions(current)}</div>
+          <div className="split">
+            <button className="btn" onClick={change_}>Change order</button>
+            <button className="btn" onClick={() => { setSent(`Token ${current.token} is waiting in Payments.`); setCurrentId(null) }}>Next customer</button>
           </div>
         </div>
       </div>
@@ -151,7 +123,7 @@ export default function Counter({ orders, refresh, actions, onCancel, onError, d
     <div className="summary">
       <div className="sheet-title">
         <h3><ShoppingBag size={20} />Current order</h3>
-        {count > 0 && <span className="count">{count}</span>}
+        {count > 0 && <span className="count" aria-label={`${count} of ${MAX_PER_ORDER} items`}>{count}/{MAX_PER_ORDER}</span>}
         {review && <button className="icon-btn" aria-label="Close order" onClick={() => setReview(false)}><X /></button>}
       </div>
       {!count && <div className="empty">
@@ -166,10 +138,11 @@ export default function Counter({ orders, refresh, actions, onCancel, onError, d
             {l.addons.length > 0 && <small>{l.addons.map(a => a.name).join(', ')}</small>}
             {!l.ok && <small className="bad">No longer available. Remove it.</small>}
           </div>
-          <Quantity name={l.dish?.name || 'item'} qty={l.qty} onChange={delta => change(l.key, delta)} />
+          <Quantity name={l.dish?.name || 'item'} qty={l.qty} full={addProblem(cart, l.dishId)} onChange={delta => change(l.key, delta)} />
           <span className="money">{rupees(l.unit * l.qty)}</span>
         </div>
       ))}
+      {limits.map(text => <p key={text} className="limit-note" role="status">{text}</p>)}
       {lines.length > 0 && <>
         <textarea maxLength={200} placeholder="Note for the kitchen (less sugar, extra spicy…)" aria-label="Note for the kitchen"
           value={note} onChange={e => setNote(e.target.value)} />
@@ -193,7 +166,7 @@ export default function Counter({ orders, refresh, actions, onCancel, onError, d
     <div className="counter">
       <div className="counter-menu">
         {sent && <p className="notice" role="status">{sent}</p>}
-        <Catalogue menu={menu} cart={cart} onAdd={add} onChange={change} counter />
+        <Catalogue menu={menu} cart={cart} onAdd={add} onChange={change} />
       </div>
       <aside className="counter-cart paper" aria-label="Current order">{summary}</aside>
       {count > 0 && <button className="cart-bar counter-bar" onClick={() => setReview(true)}>

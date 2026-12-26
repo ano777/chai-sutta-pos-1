@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
 
-export async function api(path, { method = 'GET', body, keepalive } = {}) {
-  const headers = method === 'GET' ? {} : { 'x-csc': '1', 'content-type': 'application/json' }
+export async function api(path, { method = 'GET', body } = {}) {
+  const headers = method === 'GET' ? {} : { 'x-pos': '1', 'content-type': 'application/json' }
   const res = await fetch(`/api${path}`, {
-    method, headers, keepalive, credentials: 'same-origin',
+    method, headers, credentials: 'same-origin',
     body: body ? JSON.stringify(body) : undefined,
   })
   if (res.status === 204) return null
@@ -13,13 +13,12 @@ export async function api(path, { method = 'GET', body, keepalive } = {}) {
 }
 
 /** Calls refresh when the server says something changed, and every 15s in case the stream drops. */
-export function useLive(url, refresh, enabled = true) {
+export function useLive(refresh) {
   const latest = useRef(refresh)
   latest.current = refresh
   useEffect(() => {
-    if (!enabled) return
     const run = () => latest.current()
-    const source = new EventSource(url)
+    const source = new EventSource('/api/staff/events')
     source.addEventListener('orders', run)
     source.addEventListener('menu', run)
     source.addEventListener('open', run)
@@ -31,7 +30,7 @@ export function useLive(url, refresh, enabled = true) {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', run)
     }
-  }, [url, enabled])
+  }, [])
 }
 
 export const rupees = paise =>

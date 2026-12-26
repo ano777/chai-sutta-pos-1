@@ -2,20 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { rupees } from './lib.js'
 
-export function Brand({ sub }) {
+export function Brand() {
   return (
     <div className="brand">
-      <img className="logo" src="/img/logo.jpg" alt="" width="46" height="46" />
+      <img className="logo" src="/img/logo.png" alt="" width="46" height="46" />
       <span className="brand-words">
-        <span className="brand-top">Chai Sutta</span>
-        <span className="brand-hand">Chronicles</span>
-        {sub && <span className="brand-sub">{sub}</span>}
+        <span className="brand-top">99</span>
+        <span className="brand-hand">express</span>
       </span>
     </div>
   )
 }
 
-export function Sheet({ label, onClose, children }) {
+export function Sheet({ label, wide = false, onClose, children }) {
   const ref = useRef(null)
   useEffect(() => {
     const dialog = ref.current
@@ -23,18 +22,19 @@ export function Sheet({ label, onClose, children }) {
     return () => dialog.close()
   }, [])
   return (
-    <dialog ref={ref} aria-label={label} onCancel={e => { e.preventDefault(); onClose() }}
+    <dialog ref={ref} className={wide ? 'wide' : undefined} aria-label={label} onCancel={e => { e.preventDefault(); onClose() }}
       onClick={event => event.target === event.currentTarget && onClose()}>
       <div className="sheet">{children}</div>
     </dialog>
   )
 }
 
-export function Quantity({ name, qty, onChange }) {
+/** `full` is the reason no more can be added, or ''. */
+export function Quantity({ name, qty, full, onChange }) {
   return <div className="stepper">
     <button aria-label={`One less ${name}`} onClick={() => onChange(-1)}><Minus size={18} /></button>
     <span aria-live="polite">{qty}</span>
-    <button aria-label={`One more ${name}`} disabled={qty >= 20} onClick={() => onChange(1)}><Plus size={18} /></button>
+    <button aria-label={`One more ${name}`} disabled={!!full} title={full || undefined} onClick={() => onChange(1)}><Plus size={18} /></button>
   </div>
 }
 
@@ -66,7 +66,7 @@ export const VegMark = ({ veg }) => (
   <span className={`vmark ${veg ? 'veg' : 'nonveg'}`} role="img" aria-label={veg ? 'Vegetarian' : 'Non-vegetarian'} />
 )
 
-/** Pick add-ons for a dish that has them. Used by the customer menu and the cashier's order screen. */
+/** Pick add-ons for a dish that has them. */
 export function AddonPicker({ dish, addons, onAdd, onClose }) {
   const [chosen, setChosen] = useState([])
   const extra = addons.filter(a => chosen.includes(a.id)).reduce((sum, a) => sum + a.pricePaise, 0)

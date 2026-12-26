@@ -1,4 +1,4 @@
-// Sales figures for the owner and managers: a day, a week, the last two weeks or a month.
+// Sales figures for the admin: a day, a week, the last two weeks or a month.
 import { useEffect, useState } from 'react'
 import { api, rupees } from './lib.js'
 

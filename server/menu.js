@@ -1,6 +1,5 @@
 import { audit, tx } from './db.js'
 import { fail } from './errors.js'
-import { MANAGERS } from './roles.js'
 import { getRules, hotDishes } from './trending.js'
 
 const DAY_MS = 86_400_000
@@ -8,8 +7,8 @@ const DAY_MS = 86_400_000
 const MAX_PRICE_RUPEES = 100_000
 
 /**
- * The menu. `sold` holds last week's sales per dish. On the customer menu the hot dishes of
- * each category come first. On the staff menu the order is unchanged and each dish carries its
+ * The menu. `sold` holds last week's sales per dish. On the order screen the hot dishes of
+ * each category come first. On the Edit menu screen the order is unchanged and each dish carries its
  * sales count.
  */
 export function getMenu(db, { includeRemoved = false, sold = null, now = Date.now() } = {}) {
@@ -56,9 +55,9 @@ function toPaise(rupees) {
   return Math.round(rupees * 100)
 }
 
-/** Stock, price and removal are for the owner and managers. */
+/** Stock, price and removal are for the admin. */
 export function updateDish(db, staff, dishId, changes) {
-  if (!MANAGERS.includes(staff.role)) fail(403, 'Your login cannot change the menu')
+  if (staff.role !== 'admin') fail(403, 'Your login cannot change the menu')
   const allowed = ['inStock', 'removed', 'price', 'newDays']
   const keys = Object.keys(changes || {})
   if (keys.length === 0) fail(400, 'Nothing to change')

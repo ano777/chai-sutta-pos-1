@@ -1,8 +1,9 @@
 {
-  "name": "Chai Sutta Chronicles",
-  "short_name": "Chai Sutta",
+  "name": "99 express POS",
+  "short_name": "99 express",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#fff8ea",
   "theme_color": "#102f24",
-  "icons": [{ "src": "/img/logo.jpg", "sizes": "150x150", "type": "image/jpeg" }]
+  "icons": [{ "src": "/img/logo.png", "sizes": "512x512", "type": "image/png" }]
 }

@@ -1,5 +1,5 @@
 // Billing settings: the tax rate, extra charges such as packaging, and the details printed
-// on the receipt. Managers and the owner change them; every order keeps the figures it was
+// on the receipt. The admin changes them; every order keeps the figures it was
 // placed with.
 import { randomUUID } from 'node:crypto'
 import { audit, tx } from './db.js'
@@ -11,7 +11,7 @@ export const DEFAULT_BILLING = {
   taxPercent: 5,
   splitGst: true, // print the tax as CGST and SGST halves
   charges: [],
-  business: { name: 'Chai Sutta Chronicles', address: '', phone: '', gstin: '', fssai: '', footer: 'Thank you! Visit again.' },
+  business: { name: '99 express', address: '', phone: '', gstin: '', fssai: '', footer: 'Thank you! Visit again.' },
 }
 
 export function getBilling(db) {
@@ -24,7 +24,7 @@ export function getBilling(db) {
   }
 }
 
-/** What customers need to see before ordering. */
+/** What the order screen needs to work out a total. */
 export function publicBilling(billing) {
   return {
     taxName: billing.taxName,

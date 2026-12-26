@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, LayoutGrid, Plus, Search, SearchX, X } from 'lucide-react'
 import { MenuArt, Spark } from './MenuArt.jsx'
+import { addProblem } from '../../shared/limits.js'
 import { rupees } from './lib.js'
 import { AddonPicker, Quantity, Sheet, VegMark } from './ui.jsx'
 
@@ -18,9 +19,9 @@ const pictures = {
 // The current menu has no dietary field on extras, only on the base dishes.
 const isVegExtra = extra => extra.veg ?? !['egg', 'chicken'].includes(extra.name.trim().toLowerCase())
 
-function Dish({ dish, addons, qty, canOrder, counter, onAdd, onChange, onPick }) {
+function Dish({ dish, addons, qty, full, onAdd, onChange, onPick }) {
   const plain = !addons.length
-  const available = canOrder && dish.inStock && dish.pricePaise !== null
+  const available = dish.inStock && dish.pricePaise !== null
   return (
     <li className={`dish${dish.inStock ? '' : ' out'}${qty ? ' selected' : ''}`}>
       <MenuArt name={dish.name} />
@@ -33,15 +34,14 @@ function Dish({ dish, addons, qty, canOrder, counter, onAdd, onChange, onPick })
             {dish.flag && <span className={`flag ${dish.flag.toLowerCase().replaceAll(' ', '-')}`}>{dish.flag}</span>}
           </span>
         )}
-        {!counter && dish.description && <span className="dish-desc">{dish.description}</span>}
         <span className="dish-price">
-          {dish.pricePaise === null ? (counter ? 'No price set' : 'Ask at counter') : rupees(dish.pricePaise)}
+          {dish.pricePaise === null ? 'No price set' : rupees(dish.pricePaise)}
         </span>
       </div>
       {!dish.inStock && <span className="soldout">Sold out</span>}
       {available && (plain && qty > 0
-        ? <Quantity name={dish.name} qty={qty} onChange={delta => onChange(`${dish.id}:`, delta)} />
-        : <button className="add" aria-label={`Add ${dish.name}`}
+        ? <Quantity name={dish.name} qty={qty} full={full} onChange={delta => onChange(`${dish.id}:`, delta)} />
+        : <button className="add" aria-label={`Add ${dish.name}`} disabled={!!full} title={full || undefined}
             onClick={() => plain ? onAdd(dish.id) : onPick({ dish, addons })}>
             <Plus size={18} /> Add{qty > 0 && <span className="count">{qty}</span>}
           </button>)}
@@ -49,7 +49,7 @@ function Dish({ dish, addons, qty, canOrder, counter, onAdd, onChange, onPick })
   )
 }
 
-export default function Catalogue({ menu, cart, onAdd, onChange, canOrder = true, counter = false, extras = '' }) {
+export default function Catalogue({ menu, cart, onAdd, onChange }) {
   const [search, setSearch] = useState('')
   const [vegOnly, setVegOnly] = useState(false)
   const [picking, setPicking] = useState(null)
@@ -125,7 +125,7 @@ export default function Catalogue({ menu, cart, onAdd, onChange, canOrder = true
     <nav className="category-list" aria-label="Menu categories">
       {pages.map((page, index) => (
         <button key={page.name} aria-current={current === index ? 'location' : undefined} onClick={() => jump(index)}>
-          <img width="42" height="42" src={`/img/${pictures[page.name] || 'logo'}.jpg`} alt="" />
+          <img width="42" height="42" src={`/img/${pictures[page.name] || 'food-sandwich'}.jpg`} alt="" />
           <span>{page.name}</span>
           {current === index && <ChevronRight size={18} />}
         </button>
@@ -135,11 +135,6 @@ export default function Catalogue({ menu, cart, onAdd, onChange, canOrder = true
 
   return (
     <div className="catalogue">
-      {!counter && <aside className="category-rail">
-        <h2><LayoutGrid size={21} /> Categories</h2>
-        {categories}
-        {!pages.length && <p className="section-note">No matches</p>}
-      </aside>}
       <div className="menu-content">
         <div className="tools" ref={tools}>
           <div className="search-box">
@@ -158,7 +153,7 @@ export default function Catalogue({ menu, cart, onAdd, onChange, canOrder = true
             <nav ref={strip} aria-label="Jump to category">
               {pages.map((page, index) => (
                 <button key={page.name} aria-current={current === index ? 'location' : undefined} onClick={() => jump(index)}>
-                  <img src={`/img/${pictures[page.name] || 'logo'}.jpg`} alt="" width="30" height="30" />
+                  <img src={`/img/${pictures[page.name] || 'food-sandwich'}.jpg`} alt="" width="30" height="30" />
                   {page.name}
                 </button>
               ))}
@@ -172,7 +167,6 @@ export default function Catalogue({ menu, cart, onAdd, onChange, canOrder = true
                 <div className="menu-heading">
                   <Spark /><h2>{page.name}</h2><span>{page.count} {page.count === 1 ? 'item' : 'items'}</span>
                 </div>
-                {extras && page === pages[0] && <small className="price-note">+ {extras}</small>}
               </div>
               {page.sections.map(section => (
                 <section key={section.id}>
@@ -180,9 +174,9 @@ export default function Catalogue({ menu, cart, onAdd, onChange, canOrder = true
                   {section.note && <p className="section-note">{section.note}</p>}
                   <ul className="dish-grid">
                     {section.dishes.map(dish => (
-                      <Dish key={dish.id} dish={dish} addons={section.addons} counter={counter}
+                      <Dish key={dish.id} dish={dish} addons={section.addons} full={addProblem(cart, dish.id)}
                         qty={cart.reduce((qty, l) => l.dishId === dish.id ? qty + l.qty : qty, 0)}
-                        canOrder={canOrder} onAdd={onAdd} onChange={onChange} onPick={setPicking} />
+                        onAdd={onAdd} onChange={onChange} onPick={setPicking} />
                     ))}
                   </ul>
                 </section>
@@ -201,7 +195,7 @@ export default function Catalogue({ menu, cart, onAdd, onChange, canOrder = true
         </div>
         {categories}
       </Sheet>}
-      {picking && canOrder && <AddonPicker {...picking} onClose={() => setPicking(null)}
+      {picking && <AddonPicker {...picking} onClose={() => setPicking(null)}
         onAdd={ids => { onAdd(picking.dish.id, ids); setPicking(null) }} />}
     </div>
   )

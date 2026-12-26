@@ -1,5 +1,5 @@
 // What sold over the last week, and which dishes are "hot" because of it.
-// Customers see the hot dishes at the top of their category, marked HOT.
+// The order screen shows the hot dishes at the top of their category, marked HOT.
 import { audit, tx } from './db.js'
 import { fail } from './errors.js'
 import { readSetting, writeSetting } from './schedule.js'
@@ -55,7 +55,7 @@ export function hotDishes(dishes, sold, rules) {
     .map(x => x.dish.id)
 }
 
-/** Customers' menus are fetched often, so the counts are kept for a minute. */
+/** The order screens fetch the menu often, so the counts are kept for a minute. */
 export function createTrending(db) {
   let cached = null
   return {

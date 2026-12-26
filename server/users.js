@@ -1,11 +1,11 @@
 // Staff accounts and passwords.
-// - The owner (superuser) adds and removes staff and gives them temporary passwords.
+// - The admin (superuser) adds and removes staff and gives them temporary passwords.
 // - Everyone changes their own password, and must do so after being given a temporary one.
-// - The owner recovers a forgotten password with a one-use recovery code, or from the
+// - The admin recovers a forgotten password with a one-use recovery code, or from the
 //   server with scripts/create-staff.js.
 import { audit, tx } from './db.js'
 import { fail } from './errors.js'
-import { STAFF_ROLES } from './roles.js'
+import { CREW } from './roles.js'
 import { hashPassword, hashRecoveryCode, newRecoveryCode, verifyPassword } from './security.js'
 
 export const RECOVERY_CODES = 6
@@ -21,22 +21,22 @@ function checkPassword(password) {
 
 export function listUsers(db) {
   return db.prepare(`SELECT id, username, role FROM staff
-                     ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'manager' THEN 1 WHEN 'cashier' THEN 2 ELSE 3 END, username`).all()
+                     ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'staff' THEN 1 ELSE 2 END, username`).all()
 }
 
-export async function createUser(db, owner, body) {
+export async function createUser(db, admin, body) {
   const { username, password, role } = body || {}
   if (typeof username !== 'string' || !USERNAME.test(username)) {
     fail(400, 'Usernames are 3 to 30 letters, numbers, dots, dashes or underscores')
   }
-  if (!STAFF_ROLES.includes(role)) fail(400, 'Choose manager, cashier or kitchen')
+  if (!CREW.includes(role)) fail(400, 'Choose staff or kitchen')
   checkPassword(password)
   const hash = await hashPassword(password)
   return tx(db, () => {
     if (db.prepare('SELECT 1 FROM staff WHERE username = ?').get(username)) fail(409, 'That username is taken')
     const id = db.prepare('INSERT INTO staff (username, pass_hash, role, must_change) VALUES (?, ?, ?, 1)')
       .run(username, hash, role).lastInsertRowid
-    audit(db, owner.username, 'staff.add', { username, role })
+    audit(db, admin.username, 'staff.add', { username, role })
     return Number(id)
   })
 }
@@ -44,14 +44,14 @@ export async function createUser(db, owner, body) {
 function managedUser(db, id) {
   const user = db.prepare('SELECT id, username, role FROM staff WHERE id = ?').get(id)
   if (!user) fail(404, 'No such user')
-  if (user.role === 'owner') fail(403, 'The owner account can only be changed from the server')
+  if (user.role === 'admin') fail(403, 'An admin account can only be changed from the server')
   return user
 }
 
 const sessionsOf = (db, id) => db.prepare('SELECT token_hash FROM sessions WHERE staff_id = ?').all(id).map(s => s.token_hash)
 
 /** Returns the ended sessions so their live screens can be closed. */
-export async function resetPassword(db, owner, id, password) {
+export async function resetPassword(db, admin, id, password) {
   checkPassword(password)
   managedUser(db, id)
   const hash = await hashPassword(password)
@@ -60,17 +60,17 @@ export async function resetPassword(db, owner, id, password) {
     const ended = sessionsOf(db, id)
     db.prepare('UPDATE staff SET pass_hash = ?, must_change = 1 WHERE id = ?').run(hash, id)
     db.prepare('DELETE FROM sessions WHERE staff_id = ?').run(id)
-    audit(db, owner.username, 'staff.password', { username: user.username })
+    audit(db, admin.username, 'staff.password', { username: user.username })
     return ended
   })
 }
 
-export function removeUser(db, owner, id) {
+export function removeUser(db, admin, id) {
   return tx(db, () => {
     const user = managedUser(db, id)
     const ended = sessionsOf(db, id)
     db.prepare('DELETE FROM staff WHERE id = ?').run(id) // sessions go with it
-    audit(db, owner.username, 'staff.remove', { username: user.username, role: user.role })
+    audit(db, admin.username, 'staff.remove', { username: user.username, role: user.role })
     return ended
   })
 }
@@ -113,7 +113,7 @@ export function createRecoveryCodes(db, staff) {
 export async function recoverPassword(db, username, code, password) {
   checkPassword(password)
   const find = () => db.prepare(`SELECT s.id, s.username FROM recovery_codes c JOIN staff s ON s.id = c.staff_id
-                                 WHERE s.username = ? AND s.role = 'owner' AND c.code_hash = ?`)
+                                 WHERE s.username = ? AND s.role = 'admin' AND c.code_hash = ?`)
     .get(username, hashRecoveryCode(code))
   if (!find()) return null
   const hash = await hashPassword(password)

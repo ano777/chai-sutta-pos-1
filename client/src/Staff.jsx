@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import QRCode from 'qrcode'
 import { api, beep, rupees, unlockSound, useLive } from './lib.js'
 import { Banknote, BadgeIndianRupee, ChartColumn, ChefHat, CircleCheck, CirclePlus, Clock, CreditCard, Ellipsis, Eye, EyeOff,
-  HandPlatter, LogOut, QrCode, ReceiptText, ShieldCheck, Smartphone, UserRound, UsersRound, Utensils, X } from 'lucide-react'
+  HandPlatter, LogOut, ReceiptText, ShieldCheck, Smartphone, UserRound, UsersRound, Utensils, X } from 'lucide-react'
 import { Spark } from './MenuArt.jsx'
 import { Brand, Confirm, Sheet, VegMark, useNow } from './ui.jsx'
-import { BillingSettings, Bills, ReceiptSheet } from './Billing.jsx'
+import { BillingSettings, Bills } from './Billing.jsx'
+import { PrintSheet } from './Print.jsx'
 import SalesDashboard from './SalesDashboard.jsx'
-import Counter, { QrSheet } from './Counter.jsx'
+import Counter from './Counter.jsx'
 
 export default function Staff() {
   const [me, setMe] = useState(undefined)
@@ -44,8 +44,8 @@ function Login({ onLogin }) {
     <div className="login-page">
       <div className="sign-in paper">
         <div className="cafe-photo">
-          <img src="/img/space-counter.jpg" alt="The counter at Chai Sutta Chronicles" />
-          <span>Garia, Kolkata <Spark /></span>
+          <img src="/img/hero-poster.webp" alt="" />
+          <span>Takeaway <Spark /></span>
         </div>
         <form className="login" onSubmit={submit}>
           <Brand />
@@ -94,7 +94,7 @@ function Recover({ onBack }) {
     <div className="login-page">
       <form className="login paper" onSubmit={submit}>
         <h1>Reset password</h1>
-        <p className="section-note">Managers and kitchen staff: ask the owner for a new password. The owner can use a recovery code here.</p>
+        <p className="section-note">Staff and kitchen: ask the admin for a new password. The admin can use a recovery code here.</p>
         <label>Username <input name="username" autoComplete="username" required /></label>
         <label>Recovery code <input name="code" autoComplete="off" spellCheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" maxLength={40} required /></label>
         <NewPassword />
@@ -140,7 +140,7 @@ function FirstPassword({ me, onDone, onLogout }) {
         <ChangePassword currentLabel="Temporary password" onDone={onDone}>
           <p className="hand">welcome, {me.username}</p>
           <h1>Choose your password</h1>
-          <p className="section-note">The owner gave you a temporary one. Pick your own to continue.</p>
+          <p className="section-note">The admin gave you a temporary one. Pick your own to continue.</p>
         </ChangePassword>
         <button className="link logout center" onClick={() => api('/staff/logout', { method: 'POST' }).finally(onLogout)}>Log out</button>
       </div>
@@ -156,7 +156,7 @@ function Account({ me }) {
       <ChangePassword onDone={() => setSaved(true)}>
         <h3>Change my password</h3>
       </ChangePassword>
-      {me.role === 'owner' && <RecoveryCodes />}
+      {me.role === 'admin' && <RecoveryCodes />}
     </div>
   )
 }
@@ -201,15 +201,15 @@ function RecoveryCodes() {
 const screens = {
   'New order': CirclePlus, Payments: CreditCard, Kitchen: ChefHat, Ready: HandPlatter,
   Delivered: CircleCheck, Bills: ReceiptText, Menu: Utensils, Dashboard: ChartColumn,
-  Billing: BadgeIndianRupee, Hours: Clock, QR: QrCode, Users: UsersRound, Account: UserRound,
+  Billing: BadgeIndianRupee, Hours: Clock, Users: UsersRound, Account: UserRound,
 }
 const navigation = {
   Orders: ['New order', 'Payments', 'Kitchen', 'Ready', 'Delivered', 'Bills'],
-  Manage: ['Menu', 'Dashboard', 'Billing', 'Hours', 'QR', 'Users', 'Account'],
+  Manage: ['Menu', 'Dashboard', 'Billing', 'Hours', 'Users', 'Account'],
 }
-const labels = { Dashboard: 'Sales', QR: 'Menu QR', Menu: 'Edit menu', Billing: 'Billing settings' }
+const labels = { Dashboard: 'Sales', Menu: 'Edit menu', Billing: 'Billing settings' }
 
-function StaffNav({ tabs, tab, counts, names, onSelect, onLogout }) {
+function StaffNav({ tabs, tab, counts, onSelect, onLogout }) {
   const [more, setMore] = useState(false)
   const primary = navigation.Orders.slice(0, 4).filter(t => tabs.includes(t))
   const button = t => {
@@ -217,7 +217,7 @@ function StaffNav({ tabs, tab, counts, names, onSelect, onLogout }) {
     return (
       <button key={t} aria-current={t === tab ? 'page' : undefined} onClick={() => { setMore(false); onSelect(t) }}>
         <Icon size={20} />
-        {names[t] || t}
+        {labels[t] || t}
         {counts[t] > 0 && <span className="count">{counts[t]}</span>}
       </button>
     )
@@ -249,27 +249,21 @@ function StaffNav({ tabs, tab, counts, names, onSelect, onLogout }) {
 }
 
 function Dashboard({ me, onLogout }) {
-  // The server enforces these; the screen only shows what each role can use.
-  const manager = me.role === 'owner' || me.role === 'manager'
-  const cashier = me.role === 'cashier'
-  const cooks = manager || me.role === 'kitchen'
-  const tabs = manager ? ['Payments', 'New order', 'Kitchen', 'Ready', 'Delivered', 'Bills', 'Menu', 'Dashboard', 'Billing', 'Hours', 'QR']
-    : cashier ? ['New order', 'Payments', 'Kitchen', 'Ready', 'Delivered', 'Bills'] : ['Kitchen', 'Delivered']
-  // The kitchen calls the list of finished orders "Ready for Pickup"; the cashier's Delivered means handed over.
-  const names = me.role === 'kitchen' ? { ...labels, Delivered: 'Ready for Pickup' } : labels
-  if (me.role === 'owner') tabs.push('Users')
-  tabs.push('Account')
-  // Keep unfinished orders when the cashier briefly checks another screen.
+  // The server enforces these; the screen only shows what each login can use.
+  // Staff and kitchen logins get exactly the same screens.
+  const admin = me.role === 'admin'
+  const tabs = ['New order', 'Payments', 'Kitchen', 'Ready', 'Delivered', 'Bills',
+    ...(admin ? ['Menu', 'Dashboard', 'Billing', 'Hours', 'Users'] : []), 'Account']
+  // Keep unfinished orders when someone briefly checks another screen.
   const [cart, setCart] = useState([])
   const [note, setNote] = useState('')
   const [tab, setTab] = useState(tabs[0])
   const [orders, setOrders] = useState([])
   const [error, setError] = useState('')
   const [ask, setAsk] = useState(null)
-  const [receipt, setReceipt] = useState(null) // the order whose bill is open
-  const [qrOrder, setQrOrder] = useState(null) // the order whose payment QR is open
-  const canBill = manager || cashier
+  const [printing, setPrinting] = useState(null) // { orderId, jobs } while the print sheet is open
   const seen = useRef(null)
+  const mine = useRef(new Set()) // changes made on this screen, which need no sound here
 
   function handle(err) {
     if (err.status === 401) onLogout()
@@ -280,22 +274,22 @@ function Dashboard({ me, onLogout }) {
     try {
       const next = await api('/staff/orders')
       setOrders(next)
-      // Beep for new work: payments and pickups for the cashier, payments for the manager,
-      // orders to cook for the kitchen.
-      const watched = cashier ? ['awaiting_payment', 'ready'] : manager ? ['awaiting_payment'] : ['cooking']
-      // An order this person just typed in at the counter is not news to them.
-      const ids = next.filter(o => watched.includes(o.status) && o.source !== 'counter').map(o => `${o.id}:${o.status}`)
-      if (seen.current && ids.some(id => !seen.current.has(id))) beep()
+      // Beep for new work from another screen: orders to cook, and orders to hand over.
+      const ids = next.filter(o => ['cooking', 'ready'].includes(o.status)).map(o => `${o.id}:${o.status}`)
+      if (seen.current && ids.some(id => !seen.current.has(id) && !mine.current.has(id))) beep()
       seen.current = new Set(ids)
     } catch (err) {
       handle(err)
     }
   }
-  useLive('/api/staff/events', refresh)
+  useLive(refresh)
 
   async function move(order, action, body) {
     setError('')
     let done = true
+    // Noted first: the live update can arrive before the reply.
+    if (action === 'enable') mine.current.add(`${order.id}:cooking`)
+    if (action === 'ready') mine.current.add(`${order.id}:ready`)
     try {
       await api(`/staff/orders/${order.id}/${action}`, { method: 'POST', body })
     } catch (err) {
@@ -311,14 +305,13 @@ function Dashboard({ me, onLogout }) {
 
   const enable = (order, method) => setAsk({
     title: `Received ${rupees(order.totalPaise)} by ${method === 'upi' ? 'UPI' : method}?`,
-    text: `Token ${order.token} goes to the kitchen as soon as you confirm.`,
+    text: `Token ${order.token} goes to the kitchen as soon as you confirm. Then print the KOT and the bill.`,
     yes: 'Yes, start cooking',
-    // Once payment is confirmed the bill is ready to print.
-    onYes: async () => { if (await move(order, 'enable', { method }) && canBill) setReceipt(order.id) },
+    onYes: async () => { if (await move(order, 'enable', { method })) setPrinting({ orderId: order.id, jobs: ['kot', 'bill'] }) },
   })
   const markReady = order => setAsk({
     title: `Token ${order.token} is ready?`,
-    text: 'The customer is told to collect it, and the cashier sees it under Ready.',
+    text: 'It moves to Ready. Call the token so the customer can collect it.',
     yes: 'Yes, it is ready',
     onYes: () => move(order, 'ready'),
   })
@@ -327,14 +320,16 @@ function Dashboard({ me, onLogout }) {
     text: order.status === 'awaiting_payment' ? '' : 'This order is already paid. Cancelling does not refund the money.',
     yes: 'Cancel order',
     danger: true,
-    onYes: () => move(order, 'cancel'),
+    onYes: async () => {
+      // The kitchen may already hold a KOT, so offer one marked CANCELLED.
+      if (await move(order, 'cancel') && order.status === 'cooking') setPrinting({ orderId: order.id, jobs: ['kot'] })
+    },
   })
 
-  // Cancelling an unpaid order the cashier is changing: no need to ask again.
+  // Cancelling an unpaid order that is being changed: no need to ask again.
   const cancelNow = order => move(order, 'cancel')
 
-  const paymentActions = (order, { qr = true } = {}) => <>
-    {qr && order.upi && <button className="btn" onClick={() => setQrOrder(order)}>Show payment QR</button>}
+  const paymentActions = order => <>
     <strong>How did the customer pay?</strong>
     <div className="payment-options">
       <button className="btn" onClick={() => enable(order, 'cash')}><Banknote size={22} />Cash</button>
@@ -352,17 +347,17 @@ function Dashboard({ me, onLogout }) {
 
   return (
     <div className="staff" onClick={unlockSound}>
-      <StaffNav tabs={tabs} tab={tab} counts={counts} names={names} onSelect={select}
+      <StaffNav tabs={tabs} tab={tab} counts={counts} onSelect={select}
         onLogout={() => api('/staff/logout', { method: 'POST' }).finally(onLogout)} />
       <main className="board">
         <header className="board-title">
-          <h1>{names[tab] || tab}<Spark /></h1>
+          <h1>{labels[tab] || tab}<Spark /></h1>
           <button className="identity" aria-label={`Open account for ${me.username}`} onClick={() => select('Account')}>
             <UserRound size={18} /> <span>{me.username}</span><b>{ROLES[me.role]}</b>
           </button>
         </header>
         {error && <p className="alert" role="alert">{error}</p>}
-        {canBill && Object.hasOwn(counts, tab) && (
+        {Object.hasOwn(counts, tab) && (
           <nav className="queue" aria-label="Order queues">
             {Object.entries(counts).map(([name, count]) => {
               const Icon = screens[name]
@@ -375,7 +370,7 @@ function Dashboard({ me, onLogout }) {
           </nav>
         )}
         {tab === 'Payments' && <>
-          <p className="payment-tip"><ShieldCheck size={21} />Check UPI payments on the café’s app or soundbox. Never accept a screenshot.</p>
+          <p className="payment-tip"><ShieldCheck size={21} />Check UPI payments on the shop’s UPI app or soundbox. Never accept a screenshot.</p>
           <Tickets orders={by('awaiting_payment')} empty="No payments waiting" icon={CreditCard} startOrder={() => select('New order')} showMoney since="createdAt" actions={paymentActions} />
           {by('expired').length > 0 && <>
             <h2>Recently expired</h2>
@@ -384,34 +379,33 @@ function Dashboard({ me, onLogout }) {
         </>}
         {tab === 'New order' && <Counter draft={{ cart, setCart, note, setNote }} orders={orders} refresh={refresh} actions={paymentActions} onCancel={cancelNow} onError={handle} />}
         {tab === 'Kitchen' && <Tickets orders={by('cooking')} empty="No orders to cook" icon={ChefHat} since="updatedAt" lateAfter={15} actions={o => <>
-          {cooks
-            ? <button className="btn sun wide" onClick={() => markReady(o)}>Mark ready</button>
-            : <p className="waiting-note">Being cooked</p>}
-          {canBill && <button className="btn" onClick={() => setReceipt(o.id)}>Print bill</button>}
-          {manager && <button className="link" onClick={() => cancel(o)}>Cancel order</button>}
+          <button className="btn sun wide" onClick={() => markReady(o)}>Mark ready</button>
+          <div className="split">
+            <button className="btn" onClick={() => setPrinting({ orderId: o.id, jobs: ['kot'] })}>{o.kot?.printed ? 'Reprint KOT' : 'Print KOT'}</button>
+            <button className="btn" onClick={() => setPrinting({ orderId: o.id, jobs: ['bill'] })}>Print bill</button>
+          </div>
+          {admin && <button className="link" onClick={() => cancel(o)}>Cancel order</button>}
         </>} />}
         {tab === 'Ready' && <Tickets orders={by('ready')} empty="No orders waiting for pickup" icon={HandPlatter} since="updatedAt" actions={o => <>
           <button className="btn green wide" onClick={() => move(o, 'collected')}>Mark as delivered</button>
-          {canBill && <button className="btn" onClick={() => setReceipt(o.id)}>Print bill</button>}
+          <button className="btn" onClick={() => setPrinting({ orderId: o.id, jobs: ['bill'] })}>Print bill</button>
         </>} />}
-        {tab === 'Delivered' && <Delivered orders={me.role === 'kitchen' ? orders.filter(o => o.status !== 'cooking') : by('collected')} kitchen={me.role === 'kitchen'} />}
-        {tab === 'Bills' && <Bills onError={handle} onPrint={setReceipt} />}
+        {tab === 'Delivered' && <Delivered orders={by('collected')} />}
+        {tab === 'Bills' && <Bills onError={handle} onPrint={id => setPrinting({ orderId: id, jobs: ['bill'] })} />}
         {tab === 'Billing' && <BillingSettings onError={handle} />}
-        {tab === 'Menu' && <MenuManager manager={manager} onError={handle} />}
+        {tab === 'Menu' && <MenuManager onError={handle} />}
         {tab === 'Dashboard' && <SalesDashboard onError={handle} />}
         {tab === 'Hours' && <Hours onError={handle} />}
-        {tab === 'QR' && <OrderQr />}
         {tab === 'Users' && <Users onError={handle} />}
         {tab === 'Account' && <Account me={me} />}
       </main>
       <Confirm ask={ask} onClose={() => setAsk(null)} />
-      {qrOrder && orders.some(o => o.id === qrOrder.id && o.upi) && <QrSheet order={orders.find(o => o.id === qrOrder.id)} onClose={() => setQrOrder(null)} />}
-      {receipt && <ReceiptSheet orderId={receipt} onClose={() => setReceipt(null)} onError={handle} />}
+      {printing && <PrintSheet key={`${printing.orderId}:${printing.jobs}`} {...printing} onClose={() => setPrinting(null)} onError={handle} />}
     </div>
   )
 }
 
-const ROLES = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier', kitchen: 'Kitchen' }
+const ROLES = { admin: 'Admin', staff: 'Staff', kitchen: 'Kitchen' }
 
 function Users({ onError }) {
   const [users, setUsers] = useState([])
@@ -466,22 +460,21 @@ function Users({ onError }) {
         <label>Username <input name="username" autoComplete="off" minLength={3} maxLength={30} required /></label>
         <label>Temporary password <input name="password" type="password" autoComplete="new-password" minLength={10} maxLength={200} required /></label>
         <label>Role
-          <select name="role" defaultValue="kitchen">
-            <option value="manager">Manager</option>
-            <option value="cashier">Cashier</option>
+          <select name="role" defaultValue="staff">
+            <option value="staff">Staff</option>
             <option value="kitchen">Kitchen</option>
           </select>
         </label>
         <button className="btn sun">Add user</button>
       </form>
-      <p className="hint">Passwords need at least 10 characters. Cashiers take payments and hand orders over; kitchen staff cook; managers also run the menu, hours and sales figures.</p>
+      <p className="hint">Passwords need at least 10 characters. Staff and kitchen logins have the same screens: orders, payments, KOTs and bills. Only the admin sees the menu, billing, hours, sales and users.</p>
       <section className="paper admin-section">
         <h3 className="label">Who can log in</h3>
         <ul>
           {users.map(u => (
             <li key={u.id} className="admin-dish">
               <span className="dish-name">{u.username} <small className="role">{ROLES[u.role]}</small></span>
-              {u.role !== 'owner' && resetting !== u.id && <>
+              {u.role !== 'admin' && resetting !== u.id && <>
                 <button className="link" onClick={() => setResetting(u.id)}>Reset password</button>
                 <button className="link" onClick={() => remove(u)}>Remove</button>
               </>}
@@ -502,21 +495,18 @@ function Users({ onError }) {
 }
 
 /** Handed-over orders, newest first, each with the time it was handed over. */
-function Delivered({ orders, kitchen }) {
-  // For the kitchen, "delivered" means finished cooking: the moment it tapped Mark ready.
-  // For the cashier, manager and owner it means handed over to the customer.
-  const at = o => (kitchen ? o.readyAt : o.deliveredAt)
-  const list = [...orders].sort((a, b) => at(b) - at(a))
-  if (!list.length) return <div className="empty"><p className="hand">{kitchen ? 'nothing finished yet' : 'nothing handed over yet'}</p></div>
+function Delivered({ orders }) {
+  const list = [...orders].sort((a, b) => b.deliveredAt - a.deliveredAt)
+  if (!list.length) return <div className="empty"><p className="hand">nothing handed over yet</p></div>
   return (
     <>
-      <p className="hint">{kitchen ? 'Orders you finished cooking in the last 24 hours, newest first.' : 'Orders handed over in the last 24 hours, newest first.'}</p>
+      <p className="hint">Orders handed over in the last 24 hours, newest first.</p>
       <ul className="delivered paper">
         {list.map(o => (
           <li key={o.id}>
             <b className="delivered-token">Token {o.token}</b>
             <span className="delivered-items">{o.items.map(i => `${i.qty}× ${i.name}`).join(', ')}</span>
-            <span className="delivered-time">{kitchen ? 'Ready for Pickup' : 'Delivered'} at {clockTime(at(o))}</span>
+            <span className="delivered-time">Delivered at {clockTime(o.deliveredAt)}</span>
           </li>
         ))}
       </ul>
@@ -546,13 +536,11 @@ function Tickets({ orders, empty, icon: Icon, startOrder, actions, showMoney, si
               <span className="ticket-token"><small>Token</small>{o.token}</span>
               <span className="ticket-meta">
                 <b>{minutes === 0 ? 'just now' : `${minutes} min`}</b>
-                <small>{o.shortId}</small>
+                <small>{o.kot ? `KOT ${o.kot.number}` : o.shortId}</small>
               </span>
             </header>
-            {o.source === 'counter' && o.status === 'awaiting_payment' && <p className="pay-chip">Entered at the counter by {o.placedBy}</p>}
-            {o.payChoice && o.status === 'awaiting_payment' && (
-              <p className="pay-chip">{o.payChoice === 'counter' ? 'Paying at counter' : 'Says paying by UPI'}</p>
-            )}
+            {o.placedBy && o.status === 'awaiting_payment' && <p className="pay-chip">Taken by {o.placedBy}</p>}
+            {o.status === 'cooking' && !o.kot?.printed && <p className="pay-chip unprinted">KOT not printed yet</p>}
             <ul>
               {o.items.map((i, n) => (
                 <li key={n}><b>{i.qty}×</b><span>{i.name}{i.addons.length > 0 && <small>{i.addons.join(', ')}</small>}</span></li>
@@ -568,7 +556,7 @@ function Tickets({ orders, empty, icon: Icon, startOrder, actions, showMoney, si
   )
 }
 
-function MenuManager({ manager, onError }) {
+function MenuManager({ onError }) {
   const [menu, setMenu] = useState([])
   const [search, setSearch] = useState('')
   const [section, setSection] = useState('')
@@ -627,7 +615,7 @@ function MenuManager({ manager, onError }) {
           <option value="menu">Menu order</option>
           <option value="sales">Most sold first</option>
         </select>
-        {manager && <button className="btn sun" onClick={() => setAdding(!adding)}>{adding ? 'Close' : '+ Add dish'}</button>}
+        <button className="btn sun" onClick={() => setAdding(!adding)}>{adding ? 'Close' : '+ Add dish'}</button>
       </div>
       {rules && <MenuRules rules={rules} onSaved={() => { api('/staff/menu-rules').then(setRules, onError); load() }} onError={onError} />}
       {outCount > 0 && <p className="hint">{outCount} dish{outCount === 1 ? ' is' : 'es are'} out of stock.</p>}
@@ -659,10 +647,10 @@ function MenuManager({ manager, onError }) {
                   {d.isNew && <span className="flag new">New</span>}
                   <small className="sold">{d.sold} sold in {rules?.windowDays ?? 7} days</small>
                 </span>
-                {manager && !d.removed && (d.isNew
+                {!d.removed && (d.isNew
                   ? <button className="link" onClick={() => change(d, { newDays: 0 })}>Clear New</button>
                   : <button className="link" onClick={() => change(d, { newDays: rules?.newDays ?? 14 })}>Mark as New</button>)}
-                {manager && !d.removed && <PriceBox dish={d} onSave={price => change(d, { price })} />}
+                {!d.removed && <PriceBox dish={d} onSave={price => change(d, { price })} />}
                 {!d.removed && (
                   <button className="switch" role="switch" aria-checked={d.inStock} aria-label={`${d.name} available`}
                     onClick={() => change(d, { inStock: !d.inStock })}>
@@ -670,9 +658,7 @@ function MenuManager({ manager, onError }) {
                     <span>{d.inStock ? 'Available' : 'Out of stock'}</span>
                   </button>
                 )}
-                {manager && (
-                  <button className="link" onClick={() => change(d, { removed: !d.removed })}>{d.removed ? 'Restore' : 'Remove'}</button>
-                )}
+                <button className="link" onClick={() => change(d, { removed: !d.removed })}>{d.removed ? 'Restore' : 'Remove'}</button>
               </li>
             ))}
           </ul>
@@ -737,16 +723,11 @@ function PriceBox({ dish, onSave }) {
 }
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const OVERRIDES = [['auto', 'Follow the hours'], ['open', 'Open now'], ['paused', 'Pause ordering']]
 
 function Hours({ onError }) {
-  const [saved, setSaved] = useState(null)
   const [draft, setDraft] = useState(null)
   const [message, setMessage] = useState('')
-  const load = () => api('/staff/schedule').then(next => {
-    setSaved(next)
-    setDraft({ hours: next.hours, stockReset: next.stockReset })
-  }, onError)
+  const load = () => api('/staff/schedule').then(setDraft, onError)
   useEffect(() => { load() }, [])
   if (!draft) return <div className="empty"><p className="hand">checking the clock…</p></div>
 
@@ -766,19 +747,6 @@ function Hours({ onError }) {
   return (
     <div className="menu-admin">
       {message && <p className="notice" role="status">{message}</p>}
-      <section className="paper admin-section">
-        <h3 className="label">Right now</h3>
-        <p className={`ordering-now ${saved.status.open ? 'on' : ''}`}>
-          {saved.status.open ? 'Online ordering is open.' : saved.status.message}
-        </p>
-        <div className="row start">
-          {OVERRIDES.map(([mode, name]) => (
-            <button key={mode} className={`btn ${saved.override === mode ? 'sun' : ''}`} aria-pressed={saved.override === mode}
-              onClick={() => send('/staff/schedule/override', { method: 'POST', body: { mode } }, 'Saved.')}>{name}</button>
-          ))}
-        </div>
-        <p className="section-note">"Open now" and "Pause" last until midnight. Then the hours below take over again.</p>
-      </section>
       <form onSubmit={e => { e.preventDefault(); send('/staff/schedule', { method: 'PUT', body: draft }, 'Hours saved.') }}>
         <section className="paper admin-section">
           <h3 className="label">Opening hours</h3>
@@ -794,7 +762,7 @@ function Hours({ onError }) {
             ))}
           </ul>
           <button type="button" className="link" onClick={copyMonday}>Use Monday's hours for every day</button>
-          <p className="section-note">A closing time earlier than the opening time runs past midnight.</p>
+          <p className="section-note">The day's sales report is saved half an hour after closing. Orders can be taken at any time. A closing time earlier than the opening time runs past midnight.</p>
         </section>
         <section className="paper admin-section">
           <h3 className="label">Morning stock reset</h3>
@@ -811,23 +779,6 @@ function Hours({ onError }) {
         </section>
         <button className="btn sun wide">Save hours</button>
       </form>
-    </div>
-  )
-}
-
-function OrderQr() {
-  const [qr, setQr] = useState('')
-  const url = window.location.origin
-  useEffect(() => { QRCode.toDataURL(url, { width: 640, margin: 1, color: { dark: '#0f1a12' } }).then(setQr) }, [url])
-  return (
-    <div className="poster paper">
-      <img className="logo big" src="/img/logo.jpg" alt="" width="84" height="84" />
-      <p className="poster-brand">Chai Sutta <span className="hand">Chronicles</span></p>
-      <h2>Scan to order</h2>
-      {qr && <img src={qr} alt={`QR code for ${url}`} width="320" height="320" />}
-      <p className="hand">order, pay, and we'll call your token</p>
-      <p className="fine">{url}</p>
-      <button className="btn sun no-print" onClick={() => window.print()}>Print</button>
     </div>
   )
 }
