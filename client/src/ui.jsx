@@ -2,16 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { rupees } from './lib.js'
 
-export function Brand() {
-  return (
-    <div className="brand">
-      <img className="logo" src="/img/logo.png" alt="" width="46" height="46" />
-      <span className="brand-words">
-        <span className="brand-top">99</span>
-        <span className="brand-hand">express</span>
-      </span>
-    </div>
-  )
+/** The logo. `full` adds the tagline, which is too small to read in the menu. */
+export function Brand({ full = false }) {
+  return full
+    ? <img className="brand full" src="/img/logo-full.png" alt="99 express" width="180" height="170" />
+    : <img className="brand" src="/img/logo-wide.png" alt="99 express" width="110" height="90" />
 }
 
 export function Sheet({ label, wide = false, onClose, children }) {

@@ -48,7 +48,7 @@ function Login({ onLogin }) {
           <span>Takeaway <Spark /></span>
         </div>
         <form className="login" onSubmit={submit}>
-          <Brand />
+          <Brand full />
           <h1>Staff login</h1>
           <label>Username <input name="username" autoComplete="username" autoCapitalize="none" required /></label>
           <div className="password">
