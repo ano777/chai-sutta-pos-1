@@ -10,8 +10,8 @@ import { openDb } from '../server/db.js'
 import { hashPassword, newTotpSecret } from '../server/security.js'
 
 export const password = 'correct-horse-battery'
-export let db, base, secret
-let server, close, reportsDir
+export let db, base, secret, reportsDir
+let server, close
 
 export const at = text => Date.parse(text + '+05:30')
 
@@ -32,6 +32,9 @@ export function client() {
     for (const line of res.headers.getSetCookie()) {
       const [name, value] = line.split(';')[0].split('=')
       jar.set(name, value)
+    }
+    if (res.headers.get('content-type')?.includes('spreadsheetml')) {
+      return { status: res.status, headers: res.headers, bytes: new Uint8Array(await res.arrayBuffer()) }
     }
     const text = await res.text()
     let data = null
