@@ -1,6 +1,7 @@
 // Sales figures for the admin: a day, a week, the last two weeks or a month.
 import { useEffect, useState } from 'react'
 import { api, rupees } from './lib.js'
+import TestData from './TestData.jsx'
 
 const PERIODS = [['day', 'Day', 'day'], ['week', 'Week', 'week'], ['2weeks', 'Last 2 weeks', '2 weeks'], ['month', 'Month', 'month']]
 const METHOD = { upi: 'UPI', cash: 'Cash', card: 'Card' }
@@ -23,6 +24,7 @@ export default function SalesDashboard({ onError }) {
   const [period, setPeriod] = useState('week')
   const [date, setDate] = useState(null) // null = today
   const [stats, setStats] = useState(null)
+  const [revision, setRevision] = useState(0)
   const today = stats?.today || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
   const chosen = date || today
 
@@ -32,7 +34,7 @@ export default function SalesDashboard({ onError }) {
     load()
     const timer = setInterval(load, 60_000)
     return () => { current = false; clearInterval(timer) }
-  }, [period, chosen])
+  }, [period, chosen, revision])
 
   const name = PERIODS.find(p => p[0] === period)[2]
   const ready = stats && stats.period === period
@@ -54,6 +56,10 @@ export default function SalesDashboard({ onError }) {
       </div>
 
       {!ready ? <div className="empty"><p className="hand">adding it up…</p></div> : <Figures stats={stats} name={name} />}
+      <TestData ready={ready} canRestore={stats?.canRestore} onChange={() => {
+        setStats(null)
+        setRevision(v => v + 1)
+      }} />
     </div>
   )
 }
