@@ -5,8 +5,8 @@ import { rupees } from './lib.js'
 /** The logo. `full` adds the tagline, which is too small to read in the menu. */
 export function Brand({ full = false }) {
   return full
-    ? <img className="brand full" src="/img/logo-full.png" alt="99 Xpress" width="180" height="170" />
-    : <img className="brand" src="/img/logo-wide.png" alt="99 Xpress" width="110" height="90" />
+    ? <img className="brand full" src="/img/logo-full.png" alt="99 Xpress" width="210" height="204" />
+    : <img className="brand" src="/img/logo-wide.png" alt="99 Xpress" width="116" height="94" />
 }
 
 export function Sheet({ label, wide = false, onClose, children }) {

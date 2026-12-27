@@ -73,10 +73,10 @@ textarea { width: 100%; min-height: 72px; resize: vertical; }
 .empty .btn svg { color: inherit; }
 .empty .hand { color: var(--muted); font-size: 1.1rem; }
 
-/* Logo. The artwork has a white background, so it sits on a white tile. */
-.brand { display: block; flex: none; object-fit: contain; padding: 6px; background: #fff; border-radius: 14px; }
-.brand.full { align-self: center; padding: 10px; }
-.staff-nav .brand { align-self: center; margin-bottom: 4px; }
+/* Logo. The artwork is see-through; the dark menu puts it on a cream tile. */
+.brand { display: block; flex: none; object-fit: contain; }
+.brand.full { align-self: center; }
+.staff-nav .brand { align-self: center; margin-bottom: 4px; padding: 7px; background: var(--page); border-radius: 14px; }
 .add .count { background: var(--forest); color: var(--paper); }
 .spark { color: var(--orange); display: inline-block; height: 1em; width: 1em; vertical-align: top; }
 
