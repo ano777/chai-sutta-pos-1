@@ -14,6 +14,7 @@ import * as kots from './kots.js'
 import { getBilling, publicBilling, saveBilling } from './billing.js'
 import * as orders from './orders.js'
 import * as reports from './reports.js'
+import { changeTestData, previewTestData, lastBatch } from './testData.js'
 import * as schedule from './schedule.js'
 import { cafeTime, isDay } from './time.js'
 import * as users from './users.js'
@@ -322,7 +323,21 @@ export function createApp({ db, config }) {
   })
 
   api.get('/staff/stats', signedIn('admin'), (req, res) => {
-    res.json(reports.salesStats(db, String(req.query.period), String(req.query.date)))
+    const stats = reports.salesStats(db, String(req.query.period), String(req.query.date))
+    res.json({ ...stats, canRestore: !!lastBatch(db) })
+  })
+
+  api.get('/staff/test-data', signedIn('admin'), (req, res) => {
+    res.json(previewTestData(db, req.query.action, Number(req.query.page ?? 0)))
+  })
+
+  api.post('/staff/test-data', signedIn('admin'), limiter(15 * 60_000, config.limits.loginsPer15Min), async (req, res) => {
+    await confirmPassword(req, req.body?.current)
+    const result = changeTestData(db, req.staff, req.body)
+    trending.invalidate()
+    tellOrders()
+    tellMenu()
+    res.json(result)
   })
 
   api.get('/staff/reports/download', signedIn('admin'), (req, res) => {
@@ -337,7 +352,11 @@ export function createApp({ db, config }) {
     // Only names from the list, so the request cannot reach any other file.
     const { name } = req.params
     if (!reports.listReports(config.reportsDir).includes(name)) fail(404, 'No such report')
-    sendSheet(res, name).send(readFileSync(join(config.reportsDir, name)))
+    // A saved file may predate a reset or a restore. Rebuild affected ranges from live orders.
+    const [from, to = from] = name.match(/\d{4}-\d{2}-\d{2}/g)
+    const affected = db.prepare(`SELECT 1 FROM audit WHERE action = 'test.reset'
+                                 AND json_extract(detail, '$.from') <= ? AND json_extract(detail, '$.to') >= ? LIMIT 1`).get(to, from)
+    sendSheet(res, name).send(affected ? reports.buildReport(db, from, to) : readFileSync(join(config.reportsDir, name)))
   })
 
   api.use((req, res, next) => next(new HttpError(404, 'Not found')))

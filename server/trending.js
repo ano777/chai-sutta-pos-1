@@ -38,7 +38,7 @@ export function saveRules(db, staff, body) {
 export function soldByDish(db, now = Date.now(), days = DEFAULT_RULES.windowDays) {
   const today = cafeTime(now).day
   const rows = db.prepare(`SELECT i.dish_id AS id, SUM(i.qty) AS qty
-                           FROM order_items i JOIN orders o ON o.id = i.order_id
+                           FROM order_items i JOIN live_orders o ON o.id = i.order_id
                            WHERE o.day BETWEEN ? AND ? AND o.status IN ('cooking','ready','collected')
                            GROUP BY i.dish_id`).all(addDays(today, -(days - 1)), today)
   return new Map(rows.map(r => [r.id, r.qty]))

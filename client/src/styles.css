@@ -305,6 +305,18 @@ button.switch[aria-checked='true'] .knob::after { transform: translateX(18px); }
 .admin-dish input[type='time'] { padding: 8px 10px; }
 
 /* ---------- Sales dashboard ---------- */
+.test-tools { margin: 24px 0 14px; padding: 16px; }
+.test-tools .row { margin-top: 12px; justify-content: flex-start; }
+.test-tools .notice { margin: 12px 0 0; }
+.test-orders { max-height: 30dvh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.test-orders label { display: flex; gap: 10px; align-items: center; min-height: 48px; padding: 8px 12px; }
+.test-orders label + label { border-top: 1px solid var(--line); }
+.test-orders label:has(:checked) { background: var(--wash); }
+.test-orders input { flex: none; margin: 0; }
+.test-orders small { display: block; color: var(--muted); }
+.test-orders b { margin-left: auto; }
+.test-total { margin-top: 12px; padding: 10px 12px; background: var(--page); border-radius: 12px; font-weight: 700; }
+
 .seg { display: flex; flex-wrap: wrap; padding: 4px; gap: 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
 .seg button { padding: 7px 12px; border-radius: 9px; min-height: 40px; font-weight: 650; }
 .seg .on { background: var(--forest); color: white; }

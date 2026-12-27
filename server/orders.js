@@ -18,7 +18,8 @@ export const today = (now = Date.now()) => dayFormat.format(now)
 
 export function expireStale(db, config, now = Date.now()) {
   return db.prepare(`UPDATE orders SET status = 'expired', updated_at = ?
-                     WHERE status = 'awaiting_payment' AND created_at < ?`)
+                     WHERE status = 'awaiting_payment' AND created_at < ?
+                       AND id NOT IN (SELECT order_id FROM archived_test_orders)`)
     .run(now, now - config.expiryMinutes * 60_000).changes
 }
 
@@ -131,7 +132,7 @@ export function moveOrder(db, staff, id, action, body = {}) {
   if (!move) fail(404, 'Unknown action')
 
   return tx(db, () => {
-    const order = UUID.test(id) && db.prepare('SELECT * FROM orders WHERE id = ?').get(id)
+    const order = UUID.test(id) && db.prepare('SELECT * FROM live_orders WHERE id = ?').get(id)
     if (!order) fail(404, 'Order not found')
     if (!move.from.includes(order.status)) fail(409, `This order is already ${order.status.replace('_', ' ')}`)
     // Cancelling after payment means a refund, so that needs the admin.
@@ -163,11 +164,11 @@ export function moveOrder(db, staff, id, action, body = {}) {
 
 export function staffOrders(db, now = Date.now()) {
   const since = now - VISIBLE_MS
-  const active = db.prepare(`SELECT * FROM orders WHERE status IN ('awaiting_payment','cooking','ready') AND created_at > ?
+  const active = db.prepare(`SELECT * FROM live_orders WHERE status IN ('awaiting_payment','cooking','ready') AND created_at > ?
                              ORDER BY COALESCE(paid_at, created_at) DESC, created_at DESC, rowid DESC`).all(since)
-  const expired = db.prepare(`SELECT * FROM orders WHERE status = 'expired' AND created_at > ?
+  const expired = db.prepare(`SELECT * FROM live_orders WHERE status = 'expired' AND created_at > ?
                               ORDER BY created_at DESC, rowid DESC LIMIT 20`).all(now - REVIVE_MS)
-  const delivered = db.prepare(`SELECT * FROM orders WHERE status = 'collected' AND created_at > ?
+  const delivered = db.prepare(`SELECT * FROM live_orders WHERE status = 'collected' AND created_at > ?
                                 ORDER BY delivered_at DESC, created_at DESC, rowid DESC`).all(since)
   return withItems(db, [...active, ...expired, ...delivered])
 }
@@ -177,12 +178,12 @@ export function dayReport(db, day = today()) {
   return {
     day,
     totals: db.prepare(`SELECT COUNT(*) AS orders, COALESCE(SUM(total_paise), 0) AS totalPaise
-                        FROM orders WHERE day = ? AND ${paid}`).get(day),
+                        FROM live_orders WHERE day = ? AND ${paid}`).get(day),
     byMethod: db.prepare(`SELECT paid_method AS method, COUNT(*) AS orders, SUM(total_paise) AS totalPaise
-                          FROM orders WHERE day = ? AND ${paid} GROUP BY paid_method`).all(day),
-    topDishes: db.prepare(`SELECT i.name, SUM(i.qty) AS qty FROM order_items i JOIN orders o ON o.id = i.order_id
+                          FROM live_orders WHERE day = ? AND ${paid} GROUP BY paid_method`).all(day),
+    topDishes: db.prepare(`SELECT i.name, SUM(i.qty) AS qty FROM order_items i JOIN live_orders o ON o.id = i.order_id
                            WHERE o.day = ? AND o.${paid} GROUP BY i.name ORDER BY qty DESC, i.name LIMIT 10`).all(day),
-    notPaid: db.prepare(`SELECT status, COUNT(*) AS orders FROM orders
+    notPaid: db.prepare(`SELECT status, COUNT(*) AS orders FROM live_orders
                          WHERE day = ? AND status IN ('cancelled','expired') GROUP BY status`).all(day),
   }
 }

@@ -49,7 +49,7 @@ export function createBill(db, order, now = Date.now()) {
 
 /** The bill for a paid order. An order paid before bills existed gets its bill now. */
 export function getBill(db, orderId) {
-  const order = UUID.test(orderId) && db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId)
+  const order = UUID.test(orderId) && db.prepare('SELECT * FROM live_orders WHERE id = ?').get(orderId)
   if (!order) fail(404, 'Order not found')
   if (!order.paid_at) fail(409, 'This order has not been paid yet')
   createBill(db, order)
@@ -66,6 +66,6 @@ export function markPrinted(db, staff, orderId) {
 
 export function listBills(db, day) {
   return db.prepare(`SELECT b.number, b.printed, o.id, o.token, o.status, o.total_paise AS totalPaise, o.paid_method AS method, o.paid_at AS paidAt
-                     FROM bills b JOIN orders o ON o.id = b.order_id WHERE o.day = ? ORDER BY b.number DESC`).all(day)
+                     FROM bills b JOIN live_orders o ON o.id = b.order_id WHERE o.day = ? ORDER BY b.number DESC`).all(day)
     .map(b => ({ ...b, billNo: String(b.number).padStart(6, '0') }))
 }

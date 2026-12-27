@@ -17,7 +17,7 @@ export function createKot(db, orderId, now = Date.now()) {
 
 /** The ticket for a paid order. An order paid before KOTs existed gets its ticket now. */
 export function getKot(db, orderId) {
-  const order = UUID.test(orderId) && db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId)
+  const order = UUID.test(orderId) && db.prepare('SELECT * FROM live_orders WHERE id = ?').get(orderId)
   if (!order) fail(404, 'Order not found')
   if (!order.paid_at) fail(409, 'This order has not been paid yet')
   createKot(db, orderId, order.paid_at)
