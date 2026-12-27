@@ -36,21 +36,21 @@ function figures(db, from, to) {
   return {
     totals: db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(total_paise),0) AS total, COALESCE(SUM(tax_paise),0) AS tax,
                                 COALESCE(SUM(charges_paise),0) AS charges
-                        FROM orders WHERE ${inRange} AND ${PAID}`).get(from, to),
+                        FROM live_orders WHERE ${inRange} AND ${PAID}`).get(from, to),
     methods: db.prepare(`SELECT paid_method AS m, COUNT(*) AS n, SUM(total_paise) AS total
-                         FROM orders WHERE ${inRange} AND ${PAID} GROUP BY paid_method`).all(from, to),
-    lost: db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(total_paise),0) AS total FROM orders
+                         FROM live_orders WHERE ${inRange} AND ${PAID} GROUP BY paid_method`).all(from, to),
+    lost: db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(total_paise),0) AS total FROM live_orders
                       WHERE ${inRange} AND status = 'cancelled' AND paid_at IS NOT NULL`).get(from, to),
-    unpaid: db.prepare(`SELECT status, COUNT(*) AS n FROM orders
+    unpaid: db.prepare(`SELECT status, COUNT(*) AS n FROM live_orders
                         WHERE ${inRange} AND status IN ('cancelled','expired') AND paid_at IS NULL GROUP BY status`).all(from, to),
-    days: db.prepare(`SELECT day, COUNT(*) AS n, SUM(total_paise) AS total FROM orders
+    days: db.prepare(`SELECT day, COUNT(*) AS n, SUM(total_paise) AS total FROM live_orders
                       WHERE ${inRange} AND ${PAID} GROUP BY day ORDER BY day`).all(from, to),
     dishes: db.prepare(`SELECT i.name, SUM(i.qty) AS qty, SUM(i.qty * i.unit_paise) AS sales
-                        FROM order_items i JOIN orders o ON o.id = i.order_id
+                        FROM order_items i JOIN live_orders o ON o.id = i.order_id
                         WHERE o.day BETWEEN ? AND ? AND o.${PAID} GROUP BY i.name ORDER BY qty DESC, i.name`).all(from, to),
     // India is 5 hours 30 minutes ahead of UTC and has no summer time.
     hours: db.prepare(`SELECT CAST(strftime('%H', created_at / 1000 + 19800, 'unixepoch') AS INTEGER) AS hour,
-                       COUNT(*) AS n, SUM(total_paise) AS total FROM orders
+                       COUNT(*) AS n, SUM(total_paise) AS total FROM live_orders
                        WHERE ${inRange} AND ${PAID} GROUP BY hour ORDER BY hour`).all(from, to),
   }
 }
@@ -93,7 +93,7 @@ export function salesStats(db, period, date, now = Date.now()) {
 export function buildReport(db, from, to) {
   const { totals, methods, lost, unpaid, days, dishes } = figures(db, from, to)
   const inRange = 'day BETWEEN ? AND ?'
-  const orders = db.prepare(`SELECT * FROM orders WHERE ${inRange} AND paid_at IS NOT NULL ORDER BY day, token`).all(from, to)
+  const orders = db.prepare(`SELECT * FROM live_orders WHERE ${inRange} AND paid_at IS NOT NULL ORDER BY day, token`).all(from, to)
   const items = db.prepare('SELECT name, addons, qty FROM order_items WHERE order_id = ? ORDER BY id')
   const time = ms => {
     const { minutes } = cafeTime(ms)
@@ -145,7 +145,7 @@ export function listReports(dir) {
 
 function save(db, dir, period, date) {
   const [from, to] = periodRange(period, date)
-  if (!db.prepare('SELECT 1 FROM orders WHERE day BETWEEN ? AND ? LIMIT 1').get(from, to)) return
+  if (!db.prepare('SELECT 1 FROM live_orders WHERE day BETWEEN ? AND ? LIMIT 1').get(from, to)) return
   mkdirSync(dir, { recursive: true })
   const path = join(dir, fileName(period, from, to))
   // Written under another name first, so a half-written file is never offered.
@@ -188,7 +188,7 @@ export function writeDueReports(db, dir, now = Date.now()) {
   if (done === yesterday) return
   const earliest = addDays(today, -31)
   for (let day = done && done >= earliest ? addDays(done, 1) : earliest; day <= yesterday; day = addDays(day, 1)) {
-    if (db.prepare('SELECT 1 FROM orders WHERE day = ? LIMIT 1').get(day) || weekday(day) === 6 || addDays(day, 1).endsWith('-01')) {
+    if (db.prepare('SELECT 1 FROM live_orders WHERE day = ? LIMIT 1').get(day) || weekday(day) === 6 || addDays(day, 1).endsWith('-01')) {
       saveForDay(db, dir, day)
     }
   }

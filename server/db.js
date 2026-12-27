@@ -55,6 +55,15 @@ CREATE TABLE IF NOT EXISTS orders (
 );
 CREATE INDEX IF NOT EXISTS orders_guest ON orders(guest_hash);
 CREATE INDEX IF NOT EXISTS orders_status ON orders(status);
+-- Keep original receipts, kitchen tickets and daily token numbers intact.
+CREATE TABLE IF NOT EXISTS archived_test_orders (
+  order_id TEXT PRIMARY KEY NOT NULL REFERENCES orders(id),
+  batch INTEGER NOT NULL REFERENCES audit(id)
+);
+CREATE INDEX IF NOT EXISTS archived_batch ON archived_test_orders(batch);
+CREATE VIEW IF NOT EXISTS live_orders AS
+  SELECT o.rowid AS rowid, o.* FROM orders o
+  WHERE NOT EXISTS (SELECT 1 FROM archived_test_orders a WHERE a.order_id = o.id);
 CREATE TABLE IF NOT EXISTS order_items (
   id INTEGER PRIMARY KEY,
   order_id TEXT NOT NULL REFERENCES orders(id),
@@ -109,6 +118,7 @@ CREATE TABLE IF NOT EXISTS audit (
   action TEXT NOT NULL,
   detail TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS audit_test_changes ON audit(action, id) WHERE action IN ('test.reset', 'test.restore');
 `
 
 export function openDb(path) {
@@ -192,8 +202,8 @@ export function tx(db, fn) {
 }
 
 export function audit(db, who, action, detail) {
-  db.prepare('INSERT INTO audit (at, who, action, detail) VALUES (?, ?, ?, ?)')
-    .run(Date.now(), who, action, JSON.stringify(detail))
+  return db.prepare('INSERT INTO audit (at, who, action, detail) VALUES (?, ?, ?, ?)')
+    .run(Date.now(), who, action, JSON.stringify(detail)).lastInsertRowid
 }
 
 function seedMenu(db) {
