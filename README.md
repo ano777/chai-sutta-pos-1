@@ -123,6 +123,19 @@ The admin sets the following on the **Billing** tab:
 Charges and tax are shown on the order screen. Changing the settings
 affects new orders only.
 
+## Clear test sales before opening
+
+An admin can open **Sales → Reset test data**. Check the dates, token numbers and amounts.
+Select only practice orders. The list covers all dates, oldest first, regardless of the Sales
+filter. Each page holds up to 100 orders. Confirm one page at a time with `RESET` and the
+current admin password. Opening the screen or updating the app never clears orders.
+
+This archives the selected orders from staff queues, bills, sales, Hot counts and spreadsheet
+downloads. It does not issue refunds, reuse numbers, change the menu, settings or logins,
+or erase receipts. Previously downloaded files and original spreadsheets on disk stay intact.
+To bring the last group back, choose **Restore test data**, review it, type `RESTORE` and
+confirm with the admin password. Repeat to undo earlier groups, newest first.
+
 ## Last week's sales, Hot and New
 
 The server counts what each dish sold in the last 7 days (paid orders only). On the New order screen, the
