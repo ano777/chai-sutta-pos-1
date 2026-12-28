@@ -102,7 +102,8 @@ function withItems(db, rows) {
     kot: kot.get(o.id) ?? null,
     shortId: o.id.slice(0, 8).toUpperCase(),
     token: o.token,
-    status: o.status,
+    // Tickets left in the old Ready queue still need a handoff in Kitchen.
+    status: o.status === 'ready' ? 'cooking' : o.status,
     subtotalPaise: o.subtotal_paise,
     taxPaise: o.tax_paise,
     chargesPaise: o.charges_paise,
@@ -113,7 +114,6 @@ function withItems(db, rows) {
     placedBy: o.placed_by,
     createdAt: o.created_at,
     updatedAt: o.updated_at,
-    readyAt: o.ready_at,
     deliveredAt: o.delivered_at,
     items: items.all(o.id).map(i => ({ name: i.name, addons: JSON.parse(i.addons), unitPaise: i.unit_paise, qty: i.qty })),
   }))
@@ -122,8 +122,7 @@ function withItems(db, rows) {
 const MOVES = {
   enable: { from: ['awaiting_payment', 'expired'], to: 'cooking' },
   cancel: { from: ['awaiting_payment', 'cooking', 'ready'], to: 'cancelled' },
-  ready: { from: ['cooking'], to: 'ready' },
-  collected: { from: ['ready'], to: 'collected' },
+  collected: { from: ['cooking', 'ready'], to: 'collected' },
 }
 
 /** Staff status changes. Every login can do these, except cancelling a paid order. */
@@ -142,7 +141,7 @@ export function moveOrder(db, staff, id, action, body = {}) {
 
     const now = Date.now()
     if (action === 'enable') {
-      if (!['upi', 'cash', 'card'].includes(body.method)) fail(400, 'Choose how the customer paid')
+      if (!['upi', 'cash'].includes(body?.method)) fail(400, 'Choose Cash or UPI')
       if (order.status === 'expired' && now - order.created_at > REVIVE_MS) fail(409, 'This order is too old. Ask the customer to order again.')
       db.prepare('UPDATE orders SET status = ?, paid_method = ?, paid_at = ?, paid_by = ?, updated_at = ? WHERE id = ?')
         .run(move.to, body.method, now, staff.username, now, id)
@@ -151,9 +150,8 @@ export function moveOrder(db, staff, id, action, body = {}) {
       createKot(db, id, now)
     } else {
       db.prepare(`UPDATE orders SET status = ?, updated_at = ?,
-                    ready_at = CASE WHEN ? = 'ready' THEN ? ELSE ready_at END,
                     delivered_at = CASE WHEN ? = 'collected' THEN ? ELSE delivered_at END
-                  WHERE id = ?`).run(move.to, now, move.to, now, move.to, now, id)
+                  WHERE id = ?`).run(move.to, now, move.to, now, id)
     }
     audit(db, staff.username, `order.${action}`, {
       orderId: id, token: order.token, day: order.day, from: order.status,
