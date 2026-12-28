@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { rupees } from './lib.js'
 
-/** The logo. `full` adds the tagline, which is too small to read in the menu. */
+/** Keep the 15:8 mascot artwork in proportion on the login screen and in navigation. */
 export function Brand({ full = false }) {
   return full
-    ? <img className="brand full" src="/img/logo-full.png" alt="99 Xpress" width="210" height="204" />
-    : <img className="brand" src="/img/logo-wide.png" alt="99 Xpress" width="116" height="94" />
+    ? <img className="brand full" src="/img/logo-full.png?v=mascot" alt="99 Xpress" width="300" height="160" />
+    : <img className="brand" src="/img/logo-wide.png?v=mascot" alt="99 Xpress" width="165" height="88" />
 }
 
 export function Sheet({ label, wide = false, onClose, children }) {
