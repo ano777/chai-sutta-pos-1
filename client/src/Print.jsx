@@ -1,10 +1,10 @@
 // The counter sends the kitchen ticket and customer bill to one printer in one job.
 // The Bills screen and cancelled kitchen tickets can still print a single document.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { Printer } from 'lucide-react'
 import { api, rupees } from './lib.js'
-import { Sheet } from './ui.jsx'
+import { Brand, Sheet } from './ui.jsx'
 
 // Old bills keep their original payment method.
 export const METHOD = { upi: 'UPI', cash: 'Cash', card: 'Card' }
@@ -40,7 +40,10 @@ function Receipt({ data: { bill, printed } }) {
   const b = bill.business
   return (
     <div className="receipt">
-      <p className="r-center r-big">{b.name}</p>
+      <div className="receipt-heading">
+        <Brand />
+        <p className="r-center r-big">{b.name}</p>
+      </div>
       {b.address && <p className="r-center">{b.address}</p>}
       {b.phone && <p className="r-center">Phone: {b.phone}</p>}
       {b.gstin && <p className="r-center">GSTIN: {b.gstin}</p>}
@@ -87,6 +90,7 @@ const JOBS = {
 export function PrintSheet({ orderId, jobs, onClose, onError }) {
   const [data, setData] = useState(null)
   const [snapshot, setSnapshot] = useState(null)
+  const printArea = useRef(null)
   const [busy, setBusy] = useState(false)
   const both = jobs.length === 2
   const name = both ? 'KOT + bill' : JOBS[jobs[0]].name
@@ -110,6 +114,15 @@ export function PrintSheet({ orderId, jobs, onClose, onError }) {
     try {
       // Keep the original copy labels on paper even if the browser reads the page asynchronously.
       flushSync(() => setSnapshot(data))
+      // Wait for the new print copy, even when the preview is already visible.
+      // A missing image must never prevent the cashier from issuing a bill.
+      const logo = printArea.current.querySelector('.receipt-heading img')
+      if (logo) {
+        const timeout = new Promise(resolve => setTimeout(resolve, 2000))
+        await Promise.race([logo.decode?.().catch(() => {}), timeout])
+        if (!logo.isConnected) return
+        logo.hidden = !logo.naturalWidth
+      }
       document.body.classList.add('printing-receipt')
       window.print()
       const counts = await api(`${path}/${both ? 'both' : jobs[0]}/printed`, { method: 'POST' })
@@ -146,7 +159,7 @@ export function PrintSheet({ orderId, jobs, onClose, onError }) {
           })}
         </div>
         {snapshot && createPortal(
-          <div className="receipt-print">
+          <div className="receipt-print" ref={printArea}>
             {jobs.map(job => {
               const View = JOBS[job].View
               return <View key={job} data={snapshot[job]} />

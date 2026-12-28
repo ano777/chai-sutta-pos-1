@@ -352,6 +352,11 @@ button.switch[aria-checked='true'] .knob::after { transform: translateX(18px); }
 .receipt-print { display: none; }
 .receipt-preview { background: #fff; color: #000; border: 1px dashed var(--line); border-radius: 12px; padding: 8px; overflow: auto; max-height: 52vh; display: flex; justify-content: center; }
 .receipt { font-family: ui-monospace, Consolas, 'Courier New', monospace; font-size: 12px; line-height: 1.35; color: #000; background: #fff; width: 302px; padding: 8px 6px; }
+.receipt-heading { break-inside: avoid; break-after: avoid; }
+.receipt-heading .brand { width: 45mm; margin: 0 auto 1mm; }
+.receipt-heading .brand[hidden] { display: none; }
+/* Keep the yellow field white and the mascot dark on a thermal roll. */
+.receipt-print .receipt-heading .brand { filter: grayscale(1) contrast(2); }
 .receipt p { margin: 2px 0; }
 .receipt hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
 .receipt .r-center { text-align: center; }
