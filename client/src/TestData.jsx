@@ -6,7 +6,7 @@ const dates = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
 })
 const status = {
-  awaiting_payment: 'Unpaid', cooking: 'Cooking', ready: 'Ready', collected: 'Delivered',
+  awaiting_payment: 'Unpaid', cooking: 'Cooking', ready: 'In kitchen', collected: 'Delivered',
   expired: 'Expired', cancelled: 'Cancelled',
 }
 const count = n => `${n} order${n === 1 ? '' : 's'}`

@@ -223,7 +223,6 @@ dialog::backdrop { background: rgba(11, 33, 27, .52); }
 
 .tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; align-items: start; }
 .ticket { padding: 0 16px 16px; border-radius: 18px; overflow: hidden; border-top: 8px solid var(--sun); }
-.ticket.ready { border-top-color: var(--veg); }
 .ticket.expired { border-top-color: var(--muted); opacity: .85; }
 .ticket.late { border-top-color: var(--nonveg); }
 .ticket.late .ticket-meta b { color: var(--nonveg); }
@@ -381,6 +380,8 @@ button.switch[aria-checked='true'] .knob::after { transform: translateX(18px); }
 .kot li small { display: block; font-size: 14px; }
 .kot .r-token { font-size: 30px; }
 .kot-note { font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
+.print-actions { display: flex; gap: 10px; margin: 12px 0 18px; }
+.print-actions .btn.sun { flex: 1; }
 .print-jobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; }
 .print-jobs section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .print-jobs h4 { margin: 0; font: 750 1rem var(--display); }
@@ -395,7 +396,10 @@ dialog.wide { width: min(100%, 780px); }
   body.printing-receipt { min-height: 0 !important; height: auto !important; margin: 0; background: #fff !important; }
   body.printing-receipt #root, body.printing-receipt dialog { display: none !important; }
   body.printing-receipt .receipt-print { display: block !important; }
-  body.printing-receipt .receipt { width: 72mm; padding: 0; }
+  html:has(body.printing-receipt) { overflow: visible; }
+  body.printing-receipt .receipt { width: 72mm; padding: 0; overflow-wrap: anywhere; }
+  .receipt-print .receipt + .receipt { page-break-before: always; break-before: page; }
+  .receipt-print :is(li, tr, .r-row) { break-inside: avoid; }
 }
 
 /* ---------- Hot and New ---------- */
@@ -411,7 +415,7 @@ dialog.wide { width: min(100%, 780px); }
 
 .counter-pay { max-width: 590px; margin: 0 auto; padding: 20px 22px 24px; text-align: center; }
 .big-token { margin: 0 0 14px; font-family: var(--display); font-weight: 800; font-size: clamp(2.6rem, 9vw, 4.4rem); line-height: 1; }
-.payment-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.payment-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .payment-options .btn { flex-direction: column; padding: 10px 4px; gap: 5px; background: #f3faf5; border-color: #558b73; }
 .payment-options .btn:hover { background: var(--wash); }
 .ticket-actions strong { text-align: center; }
@@ -638,7 +642,7 @@ dialog.wide { width: min(100%, 780px); }
 .board-title h1 .spark { width: .72em; height: .72em; }
 .identity { border-radius: 99px; }
 .identity b { background: var(--sun); color: var(--forest); border-radius: inherit; }
-.queue { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 22px; }
+.queue { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 22px; }
 .queue button {
   display: flex; align-items: center; gap: 15px; padding: 18px 22px;
   border-radius: 17px; border: 1.5px solid #172d231f; font-size: 1.15rem; font-weight: 750; color: var(--forest);
@@ -648,13 +652,11 @@ dialog.wide { width: min(100%, 780px); }
 .queue button b { margin-left: auto; font: 400 2.2rem var(--black); }
 .queue .payments { background: #ffdb73; }
 .queue .kitchen { background: #ffc3a4; }
-.queue .ready { background: #b9e2b1; }
 .payment-tip { background: #fff0d3; }
 .board > .empty { border: 1px dashed #b7a98c; background: #fffdf7; }
 .board > .empty > svg, .summary .empty svg { box-sizing: content-box; padding: 16px; background: #ffe299; border-radius: 50%; color: var(--forest); }
 .ticket > header { background: #ffe59e; margin: 0 -16px; padding: 15px 16px; }
 .ticket.cooking > header { background: #ffd5b7; }
-.ticket.ready > header { background: #c9e8ba; }
 .ticket.expired > header { background: #e5e4dd; }
 .ticket.late > header { background: #ffcdc1; }
 .ticket-token small { color: var(--forest); }
