@@ -6,9 +6,9 @@ Takeaway POS for 99 Xpress: who does what, how an order moves, and how the syste
 
 ```mermaid
 flowchart LR
-  A["New order<br/>staff tap the items"] --> B["Token and total<br/>are shown"] --> C["Payment confirmed<br/>cash, card or UPI"]
-  C --> K["KOT<br/>kitchen printer"] --> D["Cooked,<br/>Mark ready"] --> E["Token called,<br/>Mark as delivered"]
-  C --> R["Bill<br/>customer printer"]
+  A["New order<br/>staff tap the items"] --> B["Token and total<br/>are shown"] --> C["Payment confirmed<br/>cash or UPI"]
+  C --> K["Kitchen"] --> E["Hand over food<br/>Mark as delivered"]
+  C --> R["Print KOT + bill<br/>one job, separate pages"]
 ```
 
 The app never sees the money. A person checks it before confirming.
@@ -20,14 +20,12 @@ stateDiagram-v2
   direction TB
   [*] --> AwaitingPayment: order entered
   AwaitingPayment --> Cooking: payment confirmed, KOT and bill made
-  Cooking --> Ready: marked ready
-  Ready --> Collected: handed over
+  Cooking --> Collected: handed over
   Collected --> [*]
   AwaitingPayment --> Expired: unpaid for 15 minutes
   Expired --> Cooking: paid late, within 3 hours
   AwaitingPayment --> Cancelled: anyone
   Cooking --> Cancelled: admin only
-  Ready --> Cancelled: admin only
 ```
 
 ## Roles
@@ -37,7 +35,7 @@ stateDiagram-v2
 | Take an order, cancel an unpaid one | ✓ | ✓ | ✓ |
 | Confirm payment | ✓ | ✓ | ✓ |
 | Print the KOT and the bill | ✓ | ✓ | ✓ |
-| Mark ready, mark delivered | ✓ | ✓ | ✓ |
+| Mark as delivered | ✓ | ✓ | ✓ |
 | Change own password | ✓ | ✓ | ✓ |
 | Cancel a paid order (no automatic refund) | | | ✓ |
 | Menu, prices, stock, Hot and New rules | | | ✓ |
@@ -50,8 +48,7 @@ stateDiagram-v2
 ```mermaid
 flowchart LR
   STAFF["Browser at the counter<br/>or in the kitchen"]
-  P1["Kitchen printer"]
-  P2["Customer printer"]
+  P["Receipt printer"]
   subgraph SERVER["Node server (Express)"]
     API["API: checks the login<br/>on every action"]
     LIVE["Live updates"]
@@ -62,8 +59,7 @@ flowchart LR
 
   STAFF <--> API
   LIVE --> STAFF
-  STAFF -- "KOT" --> P1
-  STAFF -- "bill" --> P2
+  STAFF -- "KOT and bill" --> P
   API <--> DB
   JOBS --> DB
   JOBS --> FILES
