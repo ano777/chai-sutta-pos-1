@@ -144,25 +144,29 @@ describe('ordering', () => {
 
 describe('staff and kitchen logins do the same work', () => {
   for (const name of ['counter1', 'cook']) {
-    test(`${name}: order, payment, KOT, bill, ready, delivered`, async () => {
+    test(`${name}: order, payment, KOT, bill, delivered`, async () => {
       const who = await staffClient(name)
       const { data } = await who('/api/staff/orders', order(one('Black Tea'), { note: 'less sugar' }))
       const move = (action, body) => who(`/api/staff/orders/${data.id}/${action}`, { method: 'POST', body })
       const get = job => who(`/api/staff/orders/${data.id}/${job}`)
-      assert.equal((await move('ready')).status, 409, 'cannot cook an unpaid order')
+      assert.equal((await move('collected')).status, 409, 'cannot deliver an unpaid order')
+      assert.equal((await move('both/printed')).status, 409)
       assert.equal((await get('kot')).status, 409, 'no KOT before payment')
       assert.equal((await get('bill')).status, 409, 'no bill before payment')
       assert.equal((await move('enable', { method: 'free' })).status, 400)
+      assert.equal((await move('enable', { method: 'card' })).status, 400)
+      assert.equal((await get('kot')).status, 409, 'rejected payment created no kitchen ticket')
       assert.equal((await move('enable', { method: 'upi' })).status, 204)
       assert.equal((await move('enable', { method: 'upi' })).status, 409, 'cannot be paid twice')
       assert.equal((await get('kot')).status, 200)
       assert.equal((await get('bill')).status, 200)
       assert.equal((await who('/api/staff/bills')).status, 200)
       assert.equal((await move('cancel')).status, 403, 'a paid order needs the admin')
-      assert.equal((await move('ready')).status, 204)
+      assert.equal((await move('ready')).status, 404, 'the old Ready action is gone')
       assert.equal((await move('collected')).status, 204)
+      assert.equal((await move('collected')).status, 409, 'cannot deliver twice')
       const actions = db.prepare(`SELECT who, action FROM audit WHERE detail LIKE ? ORDER BY id`).all(`%${data.id}%`)
-      assert.deepEqual(actions.map(a => `${a.who}:${a.action}`), ['counter', 'enable', 'ready', 'collected'].map(a => `${name}:order.${a}`))
+      assert.deepEqual(actions.map(a => `${a.who}:${a.action}`), ['counter', 'enable', 'collected'].map(a => `${name}:order.${a}`))
     })
 
     test(`${name}: can cancel an unpaid order, and cannot reach the admin screens`, async () => {
@@ -218,6 +222,23 @@ describe('kitchen order tickets', () => {
       createKot(own, String(n), at(when)) // a second call changes nothing
     }
     assert.deepEqual(own.prepare('SELECT number FROM kots ORDER BY order_id').all().map(k => k.number), [1, 2, 1])
+  })
+
+  test('one print records both copies with their own counts and audit history', async () => {
+    const till = await staffClient('counter1')
+    const id = await paid(till, one('Milk Tea'))
+    const path = `/api/staff/orders/${id}`
+    const both = path + '/both/printed'
+    const post = { method: 'POST' }
+    assert.equal((await client()(both, post)).status, 401)
+    assert.equal((await till(both, { ...post, csrf: false })).status, 403)
+    assert.deepEqual((await till(both, post)).data, { kot: 1, bill: 1 })
+    assert.equal((await till(path + '/bill/printed', post)).data.copy, 2)
+    assert.deepEqual((await till(both, post)).data, { kot: 2, bill: 3 })
+    assert.equal((await till(path + '/bill')).data.printed, 3)
+    assert.equal((await kot(till, id)).printed, 2)
+    const log = db.prepare(`SELECT action FROM audit WHERE action LIKE '%.print' AND detail LIKE ? ORDER BY id`).all(`%${id}%`)
+    assert.deepEqual(log.map(r => r.action), ['kot.print', 'bill.print', 'bill.print', 'kot.print', 'bill.print'])
   })
 
   test('KOT and bill prints are counted apart, so a copy of one does not mark the other', async () => {
@@ -464,7 +485,7 @@ describe('newest first, delivered list and the 24 hour window', () => {
     const chef = await staffClient('cook')
     const { data } = await place(till)
     await pay(till, data.id)
-    assert.equal((await chef(`/api/staff/orders/${data.id}/ready`, { method: 'POST' })).status, 204)
+    assert.equal((await chef('/api/staff/orders')).data.find(o => o.id === data.id).status, 'cooking')
     const before = Date.now()
     assert.equal((await till(`/api/staff/orders/${data.id}/collected`, { method: 'POST' })).status, 204)
     const row = db.prepare('SELECT delivered_at FROM orders WHERE id = ?').get(data.id)
@@ -472,6 +493,19 @@ describe('newest first, delivered list and the 24 hour window', () => {
     const mine = (await till('/api/staff/orders')).data.find(o => o.id === data.id)
     assert.equal(mine.status, 'collected')
     assert.equal(mine.deliveredAt, row.delivered_at)
+  })
+
+  test('a ticket already in Ready at upgrade remains in Kitchen until handed over', async () => {
+    const till = await staffClient('counter1')
+    const { data: { id } } = await place(till)
+    await pay(till, id)
+    db.prepare("UPDATE orders SET status = 'ready', ready_at = 123 WHERE id = ?").run(id)
+    assert.equal((await till('/api/staff/orders')).data.find(o => o.id === id).status, 'cooking')
+    assert.equal((await till(`/api/staff/orders/${id}/collected`, { method: 'POST' })).status, 204)
+    const row = db.prepare('SELECT status, ready_at, delivered_at FROM orders WHERE id = ?').get(id)
+    assert.equal(row.status, 'collected')
+    assert.equal(row.ready_at, 123)
+    assert.ok(row.delivered_at)
   })
 
   test('every list comes back newest first', async () => {
@@ -500,8 +534,7 @@ describe('newest first, delivered list and the 24 hour window', () => {
     await pay(till, cooking)
     const done = (await place(till)).data.id
     await pay(till, done)
-    await chef(`/api/staff/orders/${done}/ready`, { method: 'POST' })
-    await till(`/api/staff/orders/${done}/collected`, { method: 'POST' })
+    assert.equal((await till(`/api/staff/orders/${done}/collected`, { method: 'POST' })).status, 204)
     const all = [unpaid, cooking, done]
     const seen = async who => (await who('/api/staff/orders')).data.map(o => o.id)
     for (const who of [till, boss, chef]) for (const id of all) assert.ok((await seen(who)).includes(id))

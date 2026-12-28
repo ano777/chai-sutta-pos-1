@@ -1,11 +1,12 @@
-// The two printouts: the kitchen order ticket (KOT) for the kitchen printer and the bill for the
-// customer printer. Each is its own print job, so each can go to a different printer: choose it
-// in the browser's print window, or set it as the default printer of the device that prints it.
+// The counter sends the kitchen ticket and customer bill to one printer in one job.
+// The Bills screen and cancelled kitchen tickets can still print a single document.
 import { useEffect, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
+import { Printer } from 'lucide-react'
 import { api, rupees } from './lib.js'
 import { Sheet } from './ui.jsx'
 
+// Old bills keep their original payment method.
 export const METHOD = { upi: 'UPI', cash: 'Cash', card: 'Card' }
 export const percent = value => `${+value.toFixed(2)}%`
 const date = (day, time) => `${day.split('-').reverse().join('-')} ${time}`
@@ -79,60 +80,78 @@ function Receipt({ data: { bill, printed } }) {
 }
 
 const JOBS = {
-  kot: { title: 'Kitchen printer', name: 'KOT', View: Kot },
-  bill: { title: 'Customer printer', name: 'bill', View: Receipt },
+  kot: { title: 'Kitchen ticket', name: 'KOT', View: Kot },
+  bill: { title: 'Customer bill', name: 'bill', View: Receipt },
 }
 
-/** Shows one or both printouts of a paid order. One printed before is marked as a duplicate. */
 export function PrintSheet({ orderId, jobs, onClose, onError }) {
   const [data, setData] = useState(null)
-  const [page, setPage] = useState(null) // the printout as it was when Print was tapped
+  const [snapshot, setSnapshot] = useState(null)
   const [busy, setBusy] = useState(false)
+  const both = jobs.length === 2
+  const name = both ? 'KOT + bill' : JOBS[jobs[0]].name
+  const path = `/staff/orders/${orderId}`
 
   useEffect(() => {
-    Promise.all(jobs.map(job => api(`/staff/orders/${orderId}/${job}`)))
-      .then(all => setData(Object.fromEntries(jobs.map((job, i) => [job, all[i]]))), err => { onError(err); onClose() })
-  }, [orderId])
-  useEffect(() => () => document.body.classList.remove('printing-receipt'), [])
+    let active = true
+    Promise.all(jobs.map(job => api(`${path}/${job}`)))
+      .then(all => {
+        if (active) setData(Object.fromEntries(jobs.map((job, i) => [job, all[i]])))
+      }, err => { if (active) { onError(err); onClose() } })
+    return () => {
+      active = false
+      document.body.classList.remove('printing-receipt')
+    }
+  }, [path, jobs])
 
-  async function print(job) {
+  async function print() {
+    if (!data || busy) return
     setBusy(true)
-    // The page must hold this job, and only this one, before printing. It stays there until the
-    // sheet closes, because phones and tablets carry on before they have read the page.
-    flushSync(() => setPage({ job, data: data[job] }))
-    document.body.classList.add('printing-receipt') // hides everything else on paper
-    window.print()
     try {
-      const { copy } = await api(`/staff/orders/${orderId}/${job}/printed`, { method: 'POST' })
-      setData(d => ({ ...d, [job]: { ...d[job], printed: copy } }))
+      // Keep the original copy labels on paper even if the browser reads the page asynchronously.
+      flushSync(() => setSnapshot(data))
+      document.body.classList.add('printing-receipt')
+      window.print()
+      const counts = await api(`${path}/${both ? 'both' : jobs[0]}/printed`, { method: 'POST' })
+      setData(Object.fromEntries(jobs.map(job => [
+        job, { ...data[job], printed: both ? counts[job] : counts.copy },
+      ])))
     } catch (err) {
       onError(err)
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }
 
-  const Page = page && JOBS[page.job].View
   return (
-    <Sheet label="Print" wide={jobs.length > 1} onClose={onClose}>
+    <Sheet label="Print" wide={both} onClose={onClose}>
       {!data ? <p className="center">Getting the printout…</p> : <>
         <h3>Token {(data.kot?.kot ?? data.bill.bill).token}</h3>
         {data[jobs[0]].status === 'cancelled' && <p className="alert" role="alert">This order was cancelled after payment.</p>}
+        <div className="print-actions">
+          <button className="btn sun" disabled={busy} onClick={print}>
+            <Printer size={20} />{jobs.every(job => data[job].printed > 0) ? 'Reprint' : 'Print'} {name}
+          </button>
+          <button className="btn" onClick={onClose}>Close</button>
+        </div>
         <div className="print-jobs">
           {jobs.map(job => {
-            const { title, name, View } = JOBS[job]
+            const { title, View } = JOBS[job]
             return (
               <section key={job} aria-label={title}>
                 <h4>{title}</h4>
                 <div className="receipt-preview"><View data={data[job]} /></div>
-                <button className="btn sun wide" disabled={busy} onClick={() => print(job)}>
-                  {data[job].printed > 0 ? `Print ${name} again` : `Print ${name}`}
-                </button>
               </section>
             )
           })}
         </div>
-        {Page && createPortal(<div className="receipt-print"><Page data={page.data} /></div>, document.body)}
-        <div className="sheet-actions"><button className="btn" onClick={onClose}>Close</button></div>
+        {snapshot && createPortal(
+          <div className="receipt-print">
+            {jobs.map(job => {
+              const View = JOBS[job].View
+              return <View key={job} data={snapshot[job]} />
+            })}
+          </div>, document.body)}
       </>}
     </Sheet>
   )

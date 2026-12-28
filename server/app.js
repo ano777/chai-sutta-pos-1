@@ -4,7 +4,7 @@ import { rateLimit } from 'express-rate-limit'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { audit } from './db.js'
+import { audit, tx } from './db.js'
 import { HttpError, fail } from './errors.js'
 import { createHub } from './events.js'
 import { addDish, getMenu, updateDish } from './menu.js'
@@ -282,6 +282,16 @@ export function createApp({ db, config }) {
   // ---------- Printing: the KOT for the kitchen, the bill for the customer ----------
 
   api.get('/staff/orders/:id/kot', signedIn(), (req, res) => res.json(kots.getKot(db, req.params.id)))
+
+  // One print job. Save both copy counts and audit records together, or neither.
+  api.post('/staff/orders/:id/both/printed', signedIn(), (req, res) => {
+    const copies = tx(db, () => ({
+      kot: kots.markKotPrinted(db, req.staff, req.params.id),
+      bill: bills.markPrinted(db, req.staff, req.params.id),
+    }))
+    tellOrders()
+    res.json(copies)
+  })
 
   api.post('/staff/orders/:id/kot/printed', signedIn(), (req, res) => {
     const copy = kots.markKotPrinted(db, req.staff, req.params.id)

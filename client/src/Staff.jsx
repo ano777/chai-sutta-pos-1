@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, beep, rupees, unlockSound, useLive } from './lib.js'
-import { Banknote, BadgeIndianRupee, ChartColumn, ChefHat, CircleCheck, CirclePlus, Clock, CreditCard, Ellipsis, Eye, EyeOff,
-  HandPlatter, LogOut, ReceiptText, ShieldCheck, Smartphone, UserRound, UsersRound, Utensils, X } from 'lucide-react'
+import { Banknote, BadgeIndianRupee, ChartColumn, ChefHat, CircleCheck, CirclePlus, Clock, Wallet, Ellipsis, Eye, EyeOff,
+  LogOut, ReceiptText, ShieldCheck, Smartphone, UserRound, UsersRound, Utensils, X } from 'lucide-react'
 import { Spark } from './MenuArt.jsx'
 import { Brand, Confirm, Sheet, VegMark, useNow } from './ui.jsx'
 import { BillingSettings, Bills } from './Billing.jsx'
@@ -199,12 +199,12 @@ function RecoveryCodes() {
 }
 
 const screens = {
-  'New order': CirclePlus, Payments: CreditCard, Kitchen: ChefHat, Ready: HandPlatter,
+  'New order': CirclePlus, Payments: Wallet, Kitchen: ChefHat,
   Delivered: CircleCheck, Bills: ReceiptText, Menu: Utensils, Dashboard: ChartColumn,
   Billing: BadgeIndianRupee, Hours: Clock, Users: UsersRound, Account: UserRound,
 }
 const navigation = {
-  Orders: ['New order', 'Payments', 'Kitchen', 'Ready', 'Delivered', 'Bills'],
+  Orders: ['New order', 'Payments', 'Kitchen', 'Delivered', 'Bills'],
   Manage: ['Menu', 'Dashboard', 'Billing', 'Hours', 'Users', 'Account'],
 }
 const labels = { Dashboard: 'Sales', Menu: 'Edit menu', Billing: 'Billing settings' }
@@ -252,7 +252,7 @@ function Dashboard({ me, onLogout }) {
   // The server enforces these; the screen only shows what each login can use.
   // Staff and kitchen logins get exactly the same screens.
   const admin = me.role === 'admin'
-  const tabs = ['New order', 'Payments', 'Kitchen', 'Ready', 'Delivered', 'Bills',
+  const tabs = ['New order', 'Payments', 'Kitchen', 'Delivered', 'Bills',
     ...(admin ? ['Menu', 'Dashboard', 'Billing', 'Hours', 'Users'] : []), 'Account']
   // Keep unfinished orders when someone briefly checks another screen.
   const [cart, setCart] = useState([])
@@ -274,8 +274,8 @@ function Dashboard({ me, onLogout }) {
     try {
       const next = await api('/staff/orders')
       setOrders(next)
-      // Beep for new work from another screen: orders to cook, and orders to hand over.
-      const ids = next.filter(o => ['cooking', 'ready'].includes(o.status)).map(o => `${o.id}:${o.status}`)
+      // Beep once when a paid order arrives from another screen.
+      const ids = next.filter(o => o.status === 'cooking').map(o => o.id)
       if (seen.current && ids.some(id => !seen.current.has(id) && !mine.current.has(id))) beep()
       seen.current = new Set(ids)
     } catch (err) {
@@ -288,8 +288,7 @@ function Dashboard({ me, onLogout }) {
     setError('')
     let done = true
     // Noted first: the live update can arrive before the reply.
-    if (action === 'enable') mine.current.add(`${order.id}:cooking`)
-    if (action === 'ready') mine.current.add(`${order.id}:ready`)
+    if (action === 'enable') mine.current.add(order.id)
     try {
       await api(`/staff/orders/${order.id}/${action}`, { method: 'POST', body })
     } catch (err) {
@@ -301,19 +300,14 @@ function Dashboard({ me, onLogout }) {
   }
 
   const by = status => orders.filter(o => o.status === status)
-  const counts = { Payments: by('awaiting_payment').length, Kitchen: by('cooking').length, Ready: by('ready').length }
+  const counts = { Payments: by('awaiting_payment').length, Kitchen: by('cooking').length }
 
+  const printOrder = order => setPrinting({ orderId: order.id, jobs: ['kot', 'bill'] })
   const enable = (order, method) => setAsk({
     title: `Received ${rupees(order.totalPaise)} by ${method === 'upi' ? 'UPI' : method}?`,
-    text: `Token ${order.token} goes to the kitchen as soon as you confirm. Then print the KOT and the bill.`,
+    text: `Token ${order.token} goes to the kitchen as soon as you confirm. Print the KOT and bill together.`,
     yes: 'Yes, start cooking',
-    onYes: async () => { if (await move(order, 'enable', { method })) setPrinting({ orderId: order.id, jobs: ['kot', 'bill'] }) },
-  })
-  const markReady = order => setAsk({
-    title: `Token ${order.token} is ready?`,
-    text: 'It moves to Ready. Call the token so the customer can collect it.',
-    yes: 'Yes, it is ready',
-    onYes: () => move(order, 'ready'),
+    onYes: async () => { if (await move(order, 'enable', { method })) printOrder(order) },
   })
   const cancel = order => setAsk({
     title: `Cancel token ${order.token}?`,
@@ -333,7 +327,6 @@ function Dashboard({ me, onLogout }) {
     <strong>How did the customer pay?</strong>
     <div className="payment-options">
       <button className="btn" onClick={() => enable(order, 'cash')}><Banknote size={22} />Cash</button>
-      <button className="btn" onClick={() => enable(order, 'card')}><CreditCard size={22} />Card</button>
       <button className="btn" onClick={() => enable(order, 'upi')}><Smartphone size={22} />UPI</button>
     </div>
     {order.status === 'awaiting_payment' && <button className="link" onClick={() => cancel(order)}>Cancel order</button>}
@@ -363,7 +356,7 @@ function Dashboard({ me, onLogout }) {
               const Icon = screens[name]
               return <button key={name} className={name.toLowerCase()} aria-current={tab === name ? 'page' : undefined}
                 onClick={() => select(name)}>
-                <Icon size={26} /><span>{name === 'Payments' ? 'To pay' : name === 'Kitchen' ? 'Cooking' : 'Ready'}</span>
+                <Icon size={26} /><span>{name === 'Payments' ? 'To pay' : 'In kitchen'}</span>
                 <b>{count}</b>
               </button>
             })}
@@ -371,7 +364,7 @@ function Dashboard({ me, onLogout }) {
         )}
         {tab === 'Payments' && <>
           <p className="payment-tip"><ShieldCheck size={21} />Check UPI payments on the shop’s UPI app or soundbox. Never accept a screenshot.</p>
-          <Tickets orders={by('awaiting_payment')} empty="No payments waiting" icon={CreditCard} startOrder={() => select('New order')} showMoney since="createdAt" actions={paymentActions} />
+          <Tickets orders={by('awaiting_payment')} empty="No payments waiting" icon={Wallet} startOrder={() => select('New order')} showMoney since="createdAt" actions={paymentActions} />
           {by('expired').length > 0 && <>
             <h2>Recently expired</h2>
             <Tickets orders={by('expired')} showMoney since="createdAt" actions={paymentActions} />
@@ -379,16 +372,9 @@ function Dashboard({ me, onLogout }) {
         </>}
         {tab === 'New order' && <Counter draft={{ cart, setCart, note, setNote }} orders={orders} refresh={refresh} actions={paymentActions} onCancel={cancelNow} onError={handle} />}
         {tab === 'Kitchen' && <Tickets orders={by('cooking')} empty="No orders to cook" icon={ChefHat} since="updatedAt" lateAfter={15} actions={o => <>
-          <button className="btn sun wide" onClick={() => markReady(o)}>Mark ready</button>
-          <div className="split">
-            <button className="btn" onClick={() => setPrinting({ orderId: o.id, jobs: ['kot'] })}>{o.kot?.printed ? 'Reprint KOT' : 'Print KOT'}</button>
-            <button className="btn" onClick={() => setPrinting({ orderId: o.id, jobs: ['bill'] })}>Print bill</button>
-          </div>
-          {admin && <button className="link" onClick={() => cancel(o)}>Cancel order</button>}
-        </>} />}
-        {tab === 'Ready' && <Tickets orders={by('ready')} empty="No orders waiting for pickup" icon={HandPlatter} since="updatedAt" actions={o => <>
           <button className="btn green wide" onClick={() => move(o, 'collected')}>Mark as delivered</button>
-          <button className="btn" onClick={() => setPrinting({ orderId: o.id, jobs: ['bill'] })}>Print bill</button>
+          <button className="btn" onClick={() => printOrder(o)}>{o.kot?.printed ? 'Reprint KOT + bill' : 'Print KOT + bill'}</button>
+          {admin && <button className="link" onClick={() => cancel(o)}>Cancel order</button>}
         </>} />}
         {tab === 'Delivered' && <Delivered orders={by('collected')} />}
         {tab === 'Bills' && <Bills onError={handle} onPrint={id => setPrinting({ orderId: id, jobs: ['bill'] })} />}

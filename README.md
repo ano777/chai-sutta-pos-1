@@ -40,7 +40,7 @@ reverse proxy. Once `PUBLIC_ORIGIN` is set, changes sent from any other address 
 | Role | Can do |
 | --- | --- |
 | admin | Everything: orders, menu, stock, hours, **Billing** settings, **Sales**, **Users**, and cancelling a paid order |
-| staff | Take orders and payments, print the KOT and the bill, mark ready, mark delivered |
+| staff | Take orders and payments, print the KOT and bill together, mark delivered |
 | kitchen | Exactly the same screens and rights as staff |
 
 The first admin is created on the server with the command above, and staff and kitchen logins on the
@@ -74,36 +74,35 @@ offline. Each works once, and also removes a lost authenticator code.
 
 1. On **New order**, tap the items (add-ons and a kitchen note are supported).
 2. **Continue to payment** makes the order and shows its token and total.
-3. Take the money, then tap **Cash**, **Card** or **UPI**. For UPI, check the shop's app or soundbox first.
-4. The order goes to the kitchen, and the print window offers the **KOT** and the **bill**.
-5. **Change order** brings the items of an unpaid order back to edit. **Next customer** leaves it under Payments.
+3. Take the money, then tap **Cash** or **UPI**. For UPI, check the shop's app or soundbox first.
+4. Confirm the payment. The order goes to **Kitchen**. Tap **Print KOT + bill** once and confirm the browser print dialog.
+5. Call the token when the food is ready. At handover, open **Kitchen** and tap **Mark as delivered** once.
+
+For an unpaid order, **Change order** lets you edit items. **Next customer** leaves the order under **Payments**.
 
 **Limits:** at most 10 of the same item (whatever its add-ons) and at most 15 items in one order. They
 are set in `shared/limits.js` and enforced by the server as well as the screen.
 
-## KOT and bill: two printers
+## Printing the KOT and bill together
 
 | Printout | For | Shows |
 | --- | --- | --- |
-| **KOT** | Kitchen printer | KOT number, token, items, add-ons, note. No prices |
-| **Bill** | Customer printer | Business details, token, items, charges, tax, total |
+| **KOT** | Kitchen | KOT number, token, items, add-ons, note. No prices |
+| **Bill** | Customer | Business details, token, items, charges, tax, total |
 
-Each is a separate print job, counted separately, and a second print is marked DUPLICATE. KOT numbers
-start at 1 each day. The Kitchen tab flags an order whose KOT has not been printed. When the admin
-cancels an order that is cooking, a KOT marked CANCELLED can be printed for the kitchen.
+The print button sends one job to the selected printer. The KOT comes first and the bill starts
+on a new page. Select 80 mm paper for the 72 mm print area, all pages and single-sided printing.
+A thermal printer's cut setting determines whether it cuts between pages.
 
-Printing uses the browser, and a browser cannot pick a printer by itself:
-
-- **One device, two printers:** choose the printer in the print window for each job.
-- **A device in the kitchen as well:** set the kitchen printer as that device's default and print KOTs
-  from its **Kitchen** tab. Set the bill printer as the default at the counter.
-
-Both are 72 mm wide: choose 80 mm paper.
+Use **Kitchen** to print the pair again or **Bills** for just the customer bill. A repeat copy is
+marked DUPLICATE. The POS counts print requests because browsers cannot confirm paper output.
+KOT numbers start at 1 each day. If the admin cancels a paid order, the kitchen can receive a
+separate KOT marked CANCELLED.
 
 ## Order lists
 
 - Every list shows the **newest order first**, and all logins see the same lists.
-- **Mark ready** asks for confirmation. **Delivered** holds the orders handed over, with the time.
+- Paid orders stay in **Kitchen** until handover. **Delivered** shows the handover time.
 - Screens show only the **last 24 hours**. Older orders stay in the database, so sales and bills still include them.
 
 ## Bills, tax and extra charges
@@ -204,5 +203,5 @@ test/       API tests
 - Host with Node, a persistent disk and HTTPS. Run one instance only.
 - Set `NODE_ENV=production`, `PUBLIC_ORIGIN=https://pos.99express.com` and `TRUST_PROXY`. Set the tax rate on the Billing tab.
 - Create the admin login, then add staff on the Users screen. Do not copy `data/dev.db` to the server.
-- Print a test KOT and a test bill on the real printers.
+- Use one test order to check both slips on the counter printer.
 - Schedule `npm run backup` and keep copies off the server.
